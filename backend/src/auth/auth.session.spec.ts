@@ -165,3 +165,18 @@ describe('CurrentUser decorator', () => {
     expect(currentUserFactory(undefined, c as unknown as ExecutionContext)).toBe(publicUser);
   });
 });
+
+describe('AuthService.onModuleInit', () => {
+  it('precomputes the dummy hash once so the first unknown-user login costs the same as later ones', async () => {
+    const { service, prisma, passwords } = build();
+    await service.onModuleInit();
+    expect(passwords.hash).toHaveBeenCalledTimes(1);
+
+    prisma.user.findFirst.mockResolvedValue(null);
+    await expect(service.login({ identifier: 'nobody', password: 'x' })).rejects.toBeInstanceOf(
+      UnauthorizedException,
+    );
+    expect(passwords.hash).toHaveBeenCalledTimes(1);
+    expect(passwords.verify).toHaveBeenCalledWith('DUMMY', 'x');
+  });
+});

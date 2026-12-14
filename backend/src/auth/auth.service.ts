@@ -1,5 +1,10 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { ConflictException, Injectable, UnauthorizedException } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  OnModuleInit,
+  UnauthorizedException,
+} from '@nestjs/common';
 import type { User } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { LoginDto } from './dto/login.dto.js';
@@ -32,7 +37,7 @@ const toPublicUser = (user: User): PublicUser => ({
 });
 
 @Injectable()
-export class AuthService {
+export class AuthService implements OnModuleInit {
   private dummyHash?: Promise<string>;
 
   constructor(
@@ -107,6 +112,11 @@ export class AuthService {
 
   async logout(token: string): Promise<void> {
     await this.prisma.session.deleteMany({ where: { tokenHash: sha256Hex(token) } });
+  }
+
+  /** Warms the dummy hash so the first unknown-user login is not slower than later ones. */
+  async onModuleInit(): Promise<void> {
+    await this.getDummyHash();
   }
 
   private getDummyHash(): Promise<string> {
