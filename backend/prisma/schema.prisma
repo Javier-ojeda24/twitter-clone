@@ -6,3 +6,30 @@ generator client {
 datasource db {
   provider = "sqlite"
 }
+
+model User {
+  id           Int      @id @default(autoincrement())
+  email        String   @unique
+  /// Username as typed by the user (keeps its casing for display).
+  username     String
+  /// Lowercased username; uniqueness is enforced here, case-insensitively.
+  usernameKey  String   @unique
+  name         String
+  bio          String   @default("")
+  passwordHash String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  sessions     Session[]
+}
+
+model Session {
+  id        Int      @id @default(autoincrement())
+  /// SHA-256 of the opaque session token; the raw token only lives in the cookie.
+  tokenHash String   @unique
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
