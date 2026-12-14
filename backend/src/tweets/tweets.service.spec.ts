@@ -1,0 +1,147 @@
+import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
+import {
+  createTestDatabase,
+  TestDatabase,
+} from '../../test/helpers/test-database.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import { TweetsService } from './tweets.service.js';
+
+describe('TweetsService', () => {
+  let database: TestDatabase;
+  let prisma: PrismaService;
+  let service: TweetsService;
+  let aliceId: number;
+  let bobId: number;
+
+  beforeAll(async () => {
+    database = createTestDatabase();
+    prisma = new PrismaService({
+      getOrThrow: () => database.url,
+    } as unknown as ConfigService);
+    await prisma.onModuleInit();
+    service = new TweetsService(prisma);
+  });
+  afterAll(async () => {
+    await prisma.onModuleDestroy();
+    database.cleanup();
+  });
+  beforeEach(async () => {
+    await prisma.tweet.deleteMany();
+    await prisma.user.deleteMany();
+    const mk = (n: string) =>
+      prisma.user.create({
+        data: {
+          email: `${n}@example.com`,
+          username: n,
+          usernameKey: n,
+          name: n.toUpperCase(),
+          passwordHash: 'secret-hash',
+        },
+      });
+    aliceId = (await mk('alice')).id;
+    bobId = (await mk('bob')).id;
+  });
+
+  describe('create', () => {
+    it('stores the tweet for the given author and returns only public fields', async () => {
+      const view = await service.create(aliceId, { content: 'hello' });
+
+      expect(Object.keys(view).sort()).toEqual([
+        'author',
+        'content',
+        'createdAt',
+        'id',
+      ]);
+      expect(view.author).toEqual({
+        id: aliceId,
+        username: 'alice',
+        name: 'ALICE',
+      });
+      expect(view.content).toBe('hello');
+      expect(view.createdAt).toBeInstanceOf(Date);
+      const rows = await prisma.tweet.findMany();
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({
+        id: view.id,
+        authorId: aliceId,
+        content: 'hello',
+      });
+    });
+  });
+
+  describe('remove', () => {
+    it('deletes an own tweet and leaves the others', async () => {
+      const mine = await prisma.tweet.create({
+        data: { authorId: aliceId, content: 'mine' },
+      });
+      const theirs = await prisma.tweet.create({
+        data: { authorId: bobId, content: 'theirs' },
+      });
+
+      await expect(service.remove(aliceId, mine.id)).resolves.toBeUndefined();
+
+      expect((await prisma.tweet.findMany()).map((t) => t.id)).toEqual([
+        theirs.id,
+      ]);
+    });
+
+    it('throws 404 for an unknown id and changes nothing', async () => {
+      await prisma.tweet.create({
+        data: { authorId: bobId, content: 'theirs' },
+      });
+
+      await expect(service.remove(aliceId, 9999)).rejects.toThrow(
+        new NotFoundException({ message: 'Tweet not found' }),
+      );
+      expect(await prisma.tweet.count()).toBe(1);
+    });
+
+    it("throws 403 for someone else's tweet and keeps the row", async () => {
+      const theirs = await prisma.tweet.create({
+        data: { authorId: bobId, content: 'theirs' },
+      });
+
+      await expect(service.remove(aliceId, theirs.id)).rejects.toThrow(
+        new ForbiddenException({
+          message: 'You can only delete your own tweets',
+        }),
+      );
+      expect(
+        await prisma.tweet.findUnique({ where: { id: theirs.id } }),
+      ).not.toBeNull();
+    });
+
+    it('answers 404, not a server error, when the tweet vanishes between check and delete', async () => {
+      const mine = await prisma.tweet.create({
+        data: { authorId: aliceId, content: 'mine' },
+      });
+      const find = vi.spyOn(prisma.tweet, 'findUnique');
+      // Simulates a concurrent delete: the tweet is read, then removed before our delete runs.
+      find.mockImplementationOnce((() => {
+        const found = Promise.resolve({ authorId: aliceId });
+        return found.then(async (row) => {
+          await prisma.tweet.delete({ where: { id: mine.id } });
+          return row;
+        });
+      }) as unknown as typeof prisma.tweet.findUnique);
+      try {
+        await expect(service.remove(aliceId, mine.id)).rejects.toThrow(
+          new NotFoundException({ message: 'Tweet not found' }),
+        );
+      } finally {
+        find.mockRestore();
+      }
+      expect(await prisma.tweet.count()).toBe(0);
+    });
+  });
+});
