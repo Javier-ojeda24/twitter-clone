@@ -36,3 +36,6 @@ Thumbs.db
 
 # TypeScript incremental build info
 *.tsbuildinfo
+
+# Generated Prisma client (rebuilt by `prisma generate`)
+backend/src/generated/

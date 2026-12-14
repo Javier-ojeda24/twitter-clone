@@ -6,5 +6,7 @@ export default defineConfig({
     globals: true,
     root: './',
     include: ['**/*.e2e-spec.ts'],
+    // E2E tests never depend on a local .env: they run on an isolated in-memory database.
+    env: { DATABASE_URL: ':memory:' },
   },
 });
