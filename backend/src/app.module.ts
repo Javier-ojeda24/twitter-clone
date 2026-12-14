@@ -5,11 +5,12 @@ import { AppService } from './app.service.js';
 import { AuthModule } from './auth/auth.module.js';
 import { FollowsModule } from './follows/follows.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
+import { SearchModule } from './search/search.module.js';
 import { TweetsModule } from './tweets/tweets.module.js';
 import { UsersModule } from './users/users.module.js';
 
 @Module({
-  imports: [ConfigModule.forRoot({ isGlobal: true }), PrismaModule, AuthModule, UsersModule, TweetsModule, FollowsModule],
+  imports: [ConfigModule.forRoot({ isGlobal: true }), PrismaModule, AuthModule, UsersModule, TweetsModule, FollowsModule, SearchModule],
   controllers: [AppController],
   providers: [AppService],
 })
