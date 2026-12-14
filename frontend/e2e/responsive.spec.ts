@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { signIn, uniqueUser } from './helpers'
 
-// S5: mobile < 640, tablet 640-1024, desktop > 1024. Tailwind sm = 640, lg = 1024.
+// S5: mobile < 640 (bottom tab bar), tablet 640-1024 (icon rail), desktop >= 1024 (labelled rail). Tailwind sm = 640, lg = 1024.
 const WIDTHS = [360, 639, 640, 768, 1023, 1024, 1280]
 const HEIGHT = 800
 const SHOTS = [360, 768, 1280]
@@ -39,23 +39,36 @@ for (const route of ['home', 'profile'] as const) {
 
         const nav = page.getByRole('navigation', { name: 'Main' })
         const box = (await nav.boundingBox())!
+        await expect(nav.getByRole('link', { name: 'Home' })).toBeVisible()
         if (width < 640) {
-          // bottom bar: glued to the bottom edge, full width; the brand link is hidden
+          // bottom tab bar: glued to the bottom edge, full width; no rail
           expect(box.y + box.height).toBeCloseTo(HEIGHT, 0)
           expect(box.width).toBeCloseTo(width, 0)
-          await expect(nav.getByRole('link', { name: 'Twitter Clone' })).toBeHidden()
+          await expect(page.getByRole('link', { name: 'Twitter Clone' })).toBeHidden()
+          await expect(nav.getByRole('button', { name: 'Log out' })).toBeVisible()
+          await expect(page.getByRole('button', { name: /^Account menu/ })).toBeHidden()
         } else {
-          // top bar: at the top edge, brand visible
-          expect(box.y).toBeCloseTo(0, 0)
-          await expect(nav.getByRole('link', { name: 'Twitter Clone' })).toBeVisible()
+          // left rail: sticky, full height, to the left of the centre column; icon-only below lg, with labels from lg
+          const rail = page.getByRole('banner')
+          const railBox = (await rail.boundingBox())!
+          expect(railBox.y).toBeCloseTo(0, 0)
+          expect(railBox.height).toBeCloseTo(HEIGHT, 0)
+          expect(railBox.x + railBox.width).toBeLessThanOrEqual((await page.getByRole('main').boundingBox())!.x + 1)
+          await expect(page.getByRole('link', { name: 'Twitter Clone' })).toBeVisible()
+          await expect(page.getByRole('link', { name: 'Post' })).toBeVisible()
+          const homeWidth = (await nav.getByRole('link', { name: 'Home' }).boundingBox())!.width
+          if (width >= 1024) expect(homeWidth).toBeGreaterThan(100)
+          else expect(homeWidth).toBeLessThan(80)
+          await page.getByRole('button', { name: /^Account menu/ }).click()
+          await expect(page.getByRole('menuitem', { name: 'Log out' })).toBeVisible()
+          await expect(page.getByRole('menuitem', { name: /^Theme:/ })).toBeVisible()
+          await page.keyboard.press('Escape')
         }
-        await expect(nav.getByRole('link', { name: 'Home' })).toBeVisible()
-        await expect(nav.getByRole('button', { name: 'Log out' })).toBeVisible()
 
-        // Column: max-w-xl (576) up to 1023, max-w-2xl (672) from 1024
+        // Centre column: max 600px; from 640 the icon rail (72px) sits beside it (568 at exactly 640); from 1024 the rail is 275px
         const w = await mainWidth(page)
-        if (width >= 1024) expect(w).toBe(672)
-        else expect(w).toBe(Math.min(width, 576)) // narrower viewports: full width
+        if (width < 640) expect(w).toBe(Math.min(600, width))
+        else expect(w).toBe(Math.min(600, width - 72 - (width >= 1024 ? 203 : 0)))
 
         if (SHOTS.includes(width)) await page.screenshot({ path: `test-results/shots/${route}-${width}.png`, fullPage: true })
       })
@@ -63,12 +76,13 @@ for (const route of ['home', 'profile'] as const) {
   })
 }
 
-test('main column grows at the lg (1024) breakpoint', async ({ page }, info) => {
+test('left rail grows labels at the lg (1024) breakpoint', async ({ page }, info) => {
   await signIn(page, uniqueUser(info, 'lg'))
   await page.setViewportSize({ width: 1023, height: HEIGHT })
-  const narrow = await mainWidth(page)
+  const railWidth = async () => (await page.getByRole('banner').boundingBox())!.width
+  expect(await railWidth()).toBe(72)
   await page.setViewportSize({ width: 1024, height: HEIGHT })
-  await expect.poll(() => mainWidth(page)).toBeGreaterThan(narrow)
+  await expect.poll(railWidth).toBe(275)
 })
 
 test('auth pages do not overflow on small screens', async ({ page }) => {

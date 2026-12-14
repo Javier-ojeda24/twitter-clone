@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { useParams } from 'react-router'
+import { Link, useParams } from 'react-router'
 import { api, type Profile } from '../api/endpoints'
 import { useAuth } from '../auth/useAuth'
 import { Avatar } from '../components/Avatar'
-import { Button, ErrorMessage, Field, inputClass } from '../components/ui'
+import { Icon } from '../components/Icon'
+import { PageHeader } from '../components/PageHeader'
+import { Button, ErrorMessage, Field, inputClass, Skeleton } from '../components/ui'
 import { useIsFollowing } from '../lib/useIsFollowing'
 import { BIO_MAX, codePointLength } from '../lib/validation'
 
@@ -38,19 +40,47 @@ export function ProfilePage() {
   }, [])
 
   const current = loaded?.username === username ? loaded : null
-  if (!current) return <p role="status" className="text-slate-600">Loading profile…</p>
+  const page = (title: string, body: React.ReactNode) => (
+    <>
+      <PageHeader title={title} back />
+      {body}
+    </>
+  )
+  if (!current) return page('Profile', <ProfileSkeleton />)
   if (current.status === 'notfound')
-    return (
-      <div className="py-12 text-center">
-        <h1 className="text-2xl font-bold">User not found</h1>
-        <p className="mt-2 text-slate-600">There is no user @{username}.</p>
-      </div>
+    return page(
+      'Profile',
+      <div className="flex flex-col items-center px-6 py-16 text-center">
+        <span className="mb-4 flex size-14 items-center justify-center rounded-full bg-accent-soft text-accent-soft-fg">
+          <Icon name="user" className="size-7" />
+        </span>
+        <h1 className="text-2xl font-bold tracking-tight">User not found</h1>
+        <p className="mt-2 break-words text-muted">There is no user @{username}.</p>
+        <Link to="/" className="mt-6 inline-flex min-h-11 items-center rounded-full border border-line-strong px-5 text-[15px] font-bold hover:bg-hover">
+          Back to home
+        </Link>
+      </div>,
     )
-  if (!current.profile) return <ErrorMessage>{current.error || 'Could not load the profile.'}</ErrorMessage>
+  if (!current.profile) return page('Profile', <div className="p-4"><ErrorMessage>{current.error || 'Could not load the profile.'}</ErrorMessage></div>)
 
   // `own` comes from the loaded profile, not from the URL, so it can never disagree with what is on screen.
   const own = user?.username.toLowerCase() === current.profile.username.toLowerCase()
-  return <ProfileView profile={current.profile} own={own} viewer={user?.username ?? ''} onProfile={onProfile} />
+  return page(current.profile.name, <ProfileView profile={current.profile} own={own} viewer={user?.username ?? ''} onProfile={onProfile} />)
+}
+
+function ProfileSkeleton() {
+  return (
+    <div role="status" className="border-b border-line">
+      <span className="sr-only">Loading profile…</span>
+      <Skeleton className="h-28 rounded-none sm:h-40" />
+      <div className="space-y-3 px-4 pb-6">
+        <Skeleton className="-mt-10 size-20 rounded-full border-4 border-bg sm:-mt-14 sm:size-28" />
+        <Skeleton className="h-6 w-48" />
+        <Skeleton className="h-4 w-32" />
+        <Skeleton className="h-4 w-full" />
+      </div>
+    </div>
+  )
 }
 
 function ProfileView({ profile, own, viewer, onProfile }: { profile: Profile; own: boolean; viewer: string; onProfile: (p: ProfileUpdate) => void }) {
@@ -59,22 +89,26 @@ function ProfileView({ profile, own, viewer, onProfile }: { profile: Profile; ow
   const joined = new Date(profile.createdAt).toLocaleDateString(undefined, { year: 'numeric', month: 'long' })
 
   return (
-    <article className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-6">
+    <article className="border-b border-line">
+      <div aria-hidden="true" className="h-28 bg-linear-to-br from-accent-soft to-sunken sm:h-40" />
+      <div className="space-y-3 px-4 pb-4">
       <div className="flex items-start justify-between gap-3">
-        <Avatar username={profile.username} name={profile.name} size="lg" />
-        {own ? (
-          !editing && (
-            <Button variant="secondary" onClick={() => setEditing(true)}>
-              Edit profile
-            </Button>
-          )
-        ) : (
-          <FollowButton key={profile.username} target={profile.username} viewer={viewer} onProfile={onProfile} />
-        )}
+        <Avatar username={profile.username} name={profile.name} size="lg" className="-mt-10 ring-4 ring-bg sm:-mt-14" />
+        <div className="pt-3">
+          {own ? (
+            !editing && (
+              <Button variant="secondary" onClick={() => setEditing(true)}>
+                Edit profile
+              </Button>
+            )
+          ) : (
+            <FollowButton key={profile.username} target={profile.username} viewer={viewer} onProfile={onProfile} />
+          )}
+        </div>
       </div>
-      <div>
-        <h1 className="break-words text-2xl font-bold">{profile.name}</h1>
-        <p className="text-slate-600">@{profile.username}</p>
+      <div className="min-w-0">
+        <h1 className="break-words text-xl font-extrabold leading-6 tracking-tight">{profile.name}</h1>
+        <p className="break-all text-muted">@{profile.username}</p>
       </div>
       {editing ? (
         <EditForm
@@ -87,21 +121,25 @@ function ProfileView({ profile, own, viewer, onProfile }: { profile: Profile; ow
           }}
         />
       ) : (
-        profile.bio && <p className="whitespace-pre-wrap break-words">{profile.bio}</p>
+        profile.bio && <p className="whitespace-pre-wrap break-words text-fg">{profile.bio}</p>
       )}
-      <p className="text-sm text-slate-600">Joined {joined}</p>
+      <p className="flex items-center gap-1.5 text-sm text-muted">
+        <Icon name="calendar" className="size-4" />
+        <span>Joined {joined}</span>
+      </p>
       {profile.followersCount !== undefined && profile.followingCount !== undefined && (
-        <dl className="flex gap-6 text-sm">
-          <div className="flex gap-1">
-            <dt className="order-2 text-slate-600">followers</dt>
-            <dd className="font-semibold">{profile.followersCount}</dd>
+        <dl className="flex gap-5 text-sm">
+          <div className="flex items-baseline gap-1.5">
+            <dt className="order-2 text-muted">followers</dt>
+            <dd className="text-base font-bold tabular-nums text-fg">{profile.followersCount}</dd>
           </div>
-          <div className="flex gap-1">
-            <dt className="order-2 text-slate-600">following</dt>
-            <dd className="font-semibold">{profile.followingCount}</dd>
+          <div className="flex items-baseline gap-1.5">
+            <dt className="order-2 text-muted">following</dt>
+            <dd className="text-base font-bold tabular-nums text-fg">{profile.followingCount}</dd>
           </div>
         </dl>
       )}
+      </div>
     </article>
   )
 }
@@ -139,7 +177,7 @@ function EditForm({ profile, onCancel, onSaved }: { profile: Profile; onCancel: 
       </Field>
       <Field id="edit-bio" label="Bio" error={errors.bio}>
         <textarea id="edit-bio" rows={3} className={inputClass} value={bio} onChange={(e) => setBio(e.target.value)} />
-        <span className="text-xs text-slate-600">{BIO_MAX - codePointLength(bio)} characters left</span>
+        <span className="block text-xs text-muted">{BIO_MAX - codePointLength(bio)} characters left</span>
       </Field>
       <ErrorMessage>{serverError}</ErrorMessage>
       <div className="flex gap-2">
@@ -191,8 +229,8 @@ function FollowButton({ target, viewer, onProfile }: { target: string; viewer: s
   else if (following) label = 'Unfollow'
 
   return (
-    <div className="flex flex-col items-end gap-2">
-      <Button variant={following ? 'secondary' : 'primary'} disabled={busy || following === null} onClick={() => void toggle()}>
+    <div className="flex max-w-56 flex-col items-end gap-2 sm:max-w-xs">
+      <Button variant={following ? 'secondary' : 'inverse'} disabled={busy || following === null} onClick={() => void toggle()}>
         {label}
       </Button>
       {following === null && check.state === 'unknown' && (
@@ -205,7 +243,7 @@ function FollowButton({ target, viewer, onProfile }: { target: string; viewer: s
       )}
       <ErrorMessage>{error}</ErrorMessage>
       {notice && (
-        <p role="status" className="text-sm text-slate-600">
+        <p role="status" className="text-sm text-muted">
           {notice}
         </p>
       )}

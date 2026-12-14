@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { registerViaApi, uniqueUser } from './helpers'
+import { logOut, registerViaApi, uniqueUser } from './helpers'
 
 test.describe('authentication flow (S6)', () => {
   test('register -> login -> reload keeps session -> logout -> protected route redirects', async ({ page }, info) => {
@@ -40,7 +40,7 @@ test.describe('authentication flow (S6)', () => {
     await page.goto('/login')
     await expect(page).toHaveURL(/\/$/)
 
-    await page.getByRole('button', { name: 'Log out' }).click()
+    await logOut(page)
     await expect(page).toHaveURL(/\/login$/)
 
     // Session is really gone server-side, not just in React state

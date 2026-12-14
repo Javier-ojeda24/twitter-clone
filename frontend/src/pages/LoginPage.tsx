@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { useAuth } from '../auth/useAuth'
 import { AuthLayout } from '../components/Layout'
-import { Button, ErrorMessage, Field, inputClass } from '../components/ui'
+import { Button, ErrorMessage, Field, inputClass, Notice, PasswordInput } from '../components/ui'
 
 export function LoginPage() {
   const { login } = useAuth()
@@ -30,22 +30,27 @@ export function LoginPage() {
 
   return (
     <AuthLayout>
-      <h2 className="mb-4 text-xl font-bold">Log in</h2>
-      {notice && <p role="status" className="mb-4 rounded-lg bg-green-50 p-3 text-sm text-green-800">{notice}</p>}
+      <h2 className="mb-1 text-xl font-semibold tracking-tight">Log in</h2>
+      <p className="mb-6 text-sm text-muted">Welcome back. Enter your details to continue.</p>
+      {notice && (
+        <div className="mb-4">
+          <Notice>{notice}</Notice>
+        </div>
+      )}
       <form onSubmit={submit} noValidate className="space-y-4">
         <Field id="identifier" label="Email or username">
-          <input id="identifier" className={inputClass} autoComplete="username" value={identifier} onChange={(e) => setIdentifier(e.target.value)} />
+          <input id="identifier" className={inputClass} autoComplete="username" autoCapitalize="none" value={identifier} onChange={(e) => setIdentifier(e.target.value)} />
         </Field>
         <Field id="password" label="Password">
-          <input id="password" type="password" className={inputClass} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+          <PasswordInput id="password" className={inputClass} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
         </Field>
         <ErrorMessage>{error}</ErrorMessage>
         <Button type="submit" disabled={busy} className="w-full">
           {busy ? 'Logging in…' : 'Log in'}
         </Button>
       </form>
-      <p className="mt-4 text-center text-sm text-slate-600">
-        No account? <Link to="/register" className="font-semibold text-sky-700 underline">Register</Link>
+      <p className="mt-6 text-center text-sm text-muted">
+        No account? <Link to="/register" className="rounded-sm font-semibold text-accent underline underline-offset-2 hover:text-accent-hover">Register</Link>
       </p>
     </AuthLayout>
   )

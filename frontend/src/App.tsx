@@ -5,21 +5,24 @@ import { HomePage } from './pages/HomePage'
 import { LoginPage } from './pages/LoginPage'
 import { ProfilePage } from './pages/ProfilePage'
 import { RegisterPage } from './pages/RegisterPage'
+import { ThemeProvider } from './theme/ThemeProvider'
 
-/** Routes + auth. The router itself is provided by main.tsx (BrowserRouter) or by tests (MemoryRouter). */
+/** Routes + theme + auth. The router itself is provided by main.tsx (BrowserRouter) or by tests (MemoryRouter). */
 function App() {
   return (
-    <AuthProvider>
-      <Routes>
-        <Route path="/login" element={<GuestOnly><LoginPage /></GuestOnly>} />
-        <Route path="/register" element={<GuestOnly><RegisterPage /></GuestOnly>} />
-        <Route element={<ProtectedLayout />}>
-          <Route path="/" element={<HomePage />} />
-          <Route path="/u/:username" element={<ProfilePage />} />
-        </Route>
-        <Route path="*" element={<GuestOnly><LoginPage /></GuestOnly>} />
-      </Routes>
-    </AuthProvider>
+    <ThemeProvider>
+      <AuthProvider>
+        <Routes>
+          <Route path="/login" element={<GuestOnly><LoginPage /></GuestOnly>} />
+          <Route path="/register" element={<GuestOnly><RegisterPage /></GuestOnly>} />
+          <Route element={<ProtectedLayout />}>
+            <Route path="/" element={<HomePage />} />
+            <Route path="/u/:username" element={<ProfilePage />} />
+          </Route>
+          <Route path="*" element={<GuestOnly><LoginPage /></GuestOnly>} />
+        </Routes>
+      </AuthProvider>
+    </ThemeProvider>
   )
 }
 

@@ -1,6 +1,23 @@
 import { describe, expect, it } from 'vitest'
 import { avatarColor, initialsOf } from './avatar'
+import { formatAge } from './time'
 import { codePointLength, validateRegister } from './validation'
+
+describe('formatAge', () => {
+  const now = Date.parse('2025-06-15T12:00:00Z')
+  it.each([
+    ['2025-06-15T11:59:40Z', 'now'],
+    ['2025-06-15T11:55:00Z', '5m'],
+    ['2025-06-15T09:00:00Z', '3h'],
+    ['2025-06-13T12:00:00Z', '2d'],
+    ['not a date', ''],
+  ])('%s -> %s', (iso, expected) => {
+    expect(formatAge(iso, now)).toBe(expected)
+  })
+  it('shows a calendar date after a week', () => {
+    expect(formatAge('2025-05-01T12:00:00Z', now)).toMatch(/may|5/i)
+  })
+})
 
 describe('initialsOf', () => {
   it.each([

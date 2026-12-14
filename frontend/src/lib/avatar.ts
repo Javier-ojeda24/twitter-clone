@@ -8,9 +8,9 @@ export function initialsOf(name: string, username: string): string {
     .join('')
 }
 
-/** Deterministic background colour derived from the (case-insensitive) username. */
+/** Deterministic background colour derived from the (case-insensitive) username. 30% lightness keeps white initials >= 4.5:1 for every hue. */
 export function avatarColor(username: string): string {
   let hash = 0
   for (const ch of username.toLowerCase()) hash = (hash * 31 + ch.codePointAt(0)!) >>> 0
-  return `hsl(${hash % 360} 55% 38%)`
+  return `hsl(${hash % 360} 55% 30%)`
 }

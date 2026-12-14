@@ -32,3 +32,14 @@ export async function loginViaApi(page: Page, user: TestUser): Promise<void> {
   const res = await page.request.post('/api/auth/login', { data: { identifier: user.username, password: user.password } })
   expect(res.status(), await res.text()).toBe(200)
 }
+
+/** Log out through whichever control the layout shows: bottom-bar button (< 640) or the rail account menu (>= 640). */
+export async function logOut(page: Page): Promise<void> {
+  const menu = page.getByRole('button', { name: /^Account menu/ })
+  if (await menu.isVisible()) {
+    await menu.click()
+    await page.getByRole('menuitem', { name: 'Log out' }).click()
+  } else {
+    await page.getByRole('button', { name: 'Log out' }).click()
+  }
+}
