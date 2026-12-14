@@ -16,7 +16,16 @@ describe('assertNotProduction', () => {
     );
   });
 
-  it.each([undefined, 'development', 'test', 'Production'])('allows NODE_ENV=%s', (value) => {
+  it.each(['Production', 'PRODUCTION', ' production ', 'production\n'])(
+    'refuses NODE_ENV=%j regardless of case and surrounding whitespace',
+    (value) => {
+      expect(() => assertNotProduction({ NODE_ENV: value })).toThrow(
+        'Refusing to run the seed when NODE_ENV=production',
+      );
+    },
+  );
+
+  it.each([undefined, '', 'development', 'test', 'prod'])('allows NODE_ENV=%j', (value) => {
     expect(() => assertNotProduction({ NODE_ENV: value })).not.toThrow();
   });
 });
