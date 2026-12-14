@@ -20,6 +20,7 @@ model User {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
   sessions     Session[]
+  tweets       Tweet[]
 }
 
 model Session {
@@ -32,4 +33,16 @@ model Session {
   createdAt DateTime @default(now())
 
   @@index([userId])
+}
+
+model Tweet {
+  id        Int      @id @default(autoincrement())
+  authorId  Int
+  author    User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  /// 1-280 Unicode code points, trimmed (validated in the API layer).
+  content   String
+  createdAt DateTime @default(now())
+
+  @@index([authorId, createdAt])
+  @@index([createdAt])
 }

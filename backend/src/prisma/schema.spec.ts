@@ -1,6 +1,9 @@
 import { ConfigService } from '@nestjs/config';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { createTestDatabase, TestDatabase } from '../../test/helpers/test-database.js';
+import {
+  createTestDatabase,
+  TestDatabase,
+} from '../../test/helpers/test-database.js';
 import { PrismaService } from './prisma.service.js';
 
 const userData = (overrides: Record<string, unknown> = {}) => ({
@@ -18,7 +21,9 @@ describe('User and Session models', () => {
 
   beforeAll(async () => {
     database = createTestDatabase();
-    const config = { getOrThrow: () => database.url } as unknown as ConfigService;
+    const config = {
+      getOrThrow: () => database.url,
+    } as unknown as ConfigService;
     prisma = new PrismaService(config);
     await prisma.onModuleInit();
   });
@@ -29,6 +34,7 @@ describe('User and Session models', () => {
   });
 
   beforeEach(async () => {
+    await prisma.tweet.deleteMany();
     await prisma.session.deleteMany();
     await prisma.user.deleteMany();
   });
@@ -87,8 +93,79 @@ describe('User and Session models', () => {
     };
     await prisma.session.create({ data: session });
 
-    await expect(prisma.session.create({ data: session })).rejects.toMatchObject({
+    await expect(
+      prisma.session.create({ data: session }),
+    ).rejects.toMatchObject({
       code: 'P2002',
+    });
+  });
+
+  describe('Tweet model', () => {
+    const makeUser = (n: string) =>
+      prisma.user.create({
+        data: userData({
+          email: `${n}@example.com`,
+          username: n,
+          usernameKey: n,
+        }),
+      });
+
+    it('stores a tweet with its author and a creation date', async () => {
+      const user = await makeUser('alice');
+
+      const tweet = await prisma.tweet.create({
+        data: { authorId: user.id, content: 'hello' },
+      });
+
+      expect(tweet).toMatchObject({ authorId: user.id, content: 'hello' });
+      expect(tweet.id).toBeGreaterThan(0);
+      expect(tweet.createdAt).toBeInstanceOf(Date);
+    });
+
+    it('rejects a tweet whose author does not exist', async () => {
+      await expect(
+        prisma.tweet.create({ data: { authorId: 9999, content: 'orphan' } }),
+      ).rejects.toMatchObject({ code: 'P2003' });
+      expect(await prisma.tweet.count()).toBe(0);
+    });
+
+    it('creates the timeline indexes on authorId+createdAt and createdAt', async () => {
+      const rows = await prisma.$queryRawUnsafe<{ name: string }[]>(
+        "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'Tweet'",
+      );
+      const names = rows.map((r) => r.name);
+      expect(names).toContain('Tweet_authorId_createdAt_idx');
+      expect(names).toContain('Tweet_createdAt_idx');
+
+      const columns = async (index: string) =>
+        (
+          await prisma.$queryRawUnsafe<{ name: string }[]>(
+            `PRAGMA index_info("${index}")`,
+          )
+        ).map((c) => c.name);
+      expect(await columns('Tweet_authorId_createdAt_idx')).toEqual([
+        'authorId',
+        'createdAt',
+      ]);
+      expect(await columns('Tweet_createdAt_idx')).toEqual(['createdAt']);
+    });
+
+    it('deletes the tweets of a deleted user and keeps the others', async () => {
+      const alice = await makeUser('alice');
+      const bob = await makeUser('bob');
+      await prisma.tweet.create({
+        data: { authorId: alice.id, content: 'a1' },
+      });
+      await prisma.tweet.create({
+        data: { authorId: alice.id, content: 'a2' },
+      });
+      await prisma.tweet.create({ data: { authorId: bob.id, content: 'b1' } });
+
+      await prisma.user.delete({ where: { id: alice.id } });
+
+      const left = await prisma.tweet.findMany();
+      expect(left).toHaveLength(1);
+      expect(left[0]).toMatchObject({ authorId: bob.id, content: 'b1' });
     });
   });
 });
