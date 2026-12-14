@@ -5,7 +5,7 @@ import { createTestApp, TestApp } from '../helpers/test-app.js';
 const alice = { email: 'Alice@Example.com', username: 'Alice_01', name: 'Alice', password: 'correct-horse' };
 const bob = { email: 'bob@example.com', username: 'Bob_02', name: 'Bob', password: 'battery-staple' };
 const meUser = { email: 'me@example.com', username: 'me', name: 'Me Myself', password: 'password-me' };
-const PUBLIC_KEYS = ['bio', 'createdAt', 'followersCount', 'followingCount', 'id', 'name', 'username'];
+const PUBLIC_KEYS = ['bio', 'createdAt', 'followersCount', 'followingCount', 'id', 'isFollowing', 'name', 'username'];
 const USER_KEYS = ['bio', 'createdAt', 'email', 'id', 'name', 'username'];
 
 describe('users endpoints (e2e)', () => {
@@ -63,7 +63,7 @@ describe('users endpoints (e2e)', () => {
       const anon = await http().get('/users/alice_01');
       const authed = await http().get('/users/alice_01').set('Cookie', aliceCookie);
       expect(authed.status).toBe(200);
-      expect(authed.body).toEqual(anon.body);
+      expect(authed.body).toEqual(anon.body); // viewing own profile: isFollowing is false either way
     });
 
     it('works for another user while logged in as alice', async () => {
@@ -93,6 +93,85 @@ describe('users endpoints (e2e)', () => {
     it('GET /users/me with a session is still 404 (not the session user)', async () => {
       const res = await http().get('/users/me').set('Cookie', aliceCookie);
       expect(res.status).toBe(404);
+    });
+
+    describe('isFollowing', () => {
+      const flag = (res: request.Response) => res.body.isFollowing as unknown;
+      const bobCookie = () => cookieFor('bob_02', bob.password);
+
+      it('is false (strictly boolean) for an anonymous request', async () => {
+        const res = await http().get('/users/bob_02');
+        expect(res.status).toBe(200);
+        expect(flag(res)).toBe(false);
+        expect(Object.keys(res.body as object).sort()).toEqual(PUBLIC_KEYS);
+      });
+
+      it('is true for a viewer who follows the profile, false for the reverse direction', async () => {
+        await http().post('/users/bob_02/follow').set('Cookie', aliceCookie).expect(204);
+        const res = await http().get('/users/bob_02').set('Cookie', aliceCookie);
+        expect(res.status).toBe(200);
+        expect(flag(res)).toBe(true);
+        expect(Object.keys(res.body as object).sort()).toEqual(PUBLIC_KEYS);
+        expect(flag(await http().get('/users/alice_01').set('Cookie', await bobCookie()))).toBe(false);
+        expect(flag(await http().get('/users/bob_02'))).toBe(false);
+        expect(flag(await http().get('/users/bob_02').set('Cookie', await bobCookie()))).toBe(false);
+      });
+
+      it('is false for a logged-in viewer who does not follow the profile', async () => {
+        const res = await http().get('/users/bob_02').set('Cookie', aliceCookie);
+        expect(res.status).toBe(200);
+        expect(flag(res)).toBe(false);
+      });
+
+      it("is false on the viewer's own profile, even if a follow row to self existed", async () => {
+        expect(flag(await http().get('/users/alice_01').set('Cookie', aliceCookie))).toBe(false);
+        await t.prisma.follow.create({ data: { followerId: aliceId, followingId: aliceId } });
+        expect(flag(await http().get('/users/alice_01').set('Cookie', aliceCookie))).toBe(false);
+      });
+
+      it('turns false again after unfollow', async () => {
+        await http().post('/users/bob_02/follow').set('Cookie', aliceCookie).expect(204);
+        expect(flag(await http().get('/users/bob_02').set('Cookie', aliceCookie))).toBe(true);
+        await http().delete('/users/bob_02/follow').set('Cookie', aliceCookie).expect(204);
+        expect(flag(await http().get('/users/bob_02').set('Cookie', aliceCookie))).toBe(false);
+      });
+
+      it.each(['sid=garbage', 'sid=', 'sid=%E0%A4%A', 'other=1', 'sid=' + 'x'.repeat(300)])(
+        'cookie %.40s never yields 401: 200 with isFollowing false',
+        async (cookie) => {
+          await http().post('/users/bob_02/follow').set('Cookie', aliceCookie).expect(204);
+          const res = await http().get('/users/bob_02').set('Cookie', cookie);
+          expect(res.status).toBe(200);
+          expect(flag(res)).toBe(false);
+          expect(Object.keys(res.body as object).sort()).toEqual(PUBLIC_KEYS);
+        },
+      );
+
+      it('an expired session yields 200 with isFollowing false', async () => {
+        await http().post('/users/bob_02/follow').set('Cookie', aliceCookie).expect(204);
+        await t.prisma.session.updateMany({ data: { expiresAt: new Date(Date.now() - 1000) } });
+        const res = await http().get('/users/bob_02').set('Cookie', aliceCookie);
+        expect(res.status).toBe(200);
+        expect(flag(res)).toBe(false);
+      });
+
+      it('after logout the old cookie gives 200 with isFollowing false', async () => {
+        await http().post('/users/bob_02/follow').set('Cookie', aliceCookie).expect(204);
+        await http().post('/auth/logout').set('Cookie', aliceCookie).expect(204);
+        const res = await http().get('/users/bob_02').set('Cookie', aliceCookie);
+        expect(res.status).toBe(200);
+        expect(flag(res)).toBe(false);
+      });
+
+      it('unknown user stays 404 with or without cookie; counts are unchanged and email never leaks', async () => {
+        expect((await http().get('/users/ghost').set('Cookie', aliceCookie)).status).toBe(404);
+        expect((await http().get('/users/ghost').set('Cookie', 'sid=garbage')).status).toBe(404);
+        await http().post('/users/bob_02/follow').set('Cookie', aliceCookie).expect(204);
+        const res = await http().get('/users/bob_02').set('Cookie', aliceCookie);
+        expect(res.body).toMatchObject({ followersCount: 1, followingCount: 0 });
+        expect(res.text.toLowerCase()).not.toContain('email');
+        expect(res.text).not.toContain('@example.com');
+      });
     });
   });
 

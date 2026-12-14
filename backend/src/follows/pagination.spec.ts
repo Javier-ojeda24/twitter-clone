@@ -52,7 +52,7 @@ describe('parseCursor', () => {
     // last char can decode to the very same bytes.
     const canonical = encodeCursor({ createdAt: new Date(1), id: 10 });
     const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
-    const variant = [...alphabet]
+    const variant = alphabet.split('')
       .map((ch) => canonical.slice(0, -1) + ch)
       .find(
         (candidate) =>
