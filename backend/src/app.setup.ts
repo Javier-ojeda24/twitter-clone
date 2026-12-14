@@ -1,10 +1,5 @@
 import { INestApplication, ValidationPipe } from '@nestjs/common';
-import type { RequestHandler } from 'express';
-// No @types/cookie-parser installed (dependency changes are out of scope).
-// @ts-expect-error TS7016: untyped module
-import cookieParserImport from 'cookie-parser';
-
-const cookieParser = cookieParserImport as () => RequestHandler;
+import cookieParser from 'cookie-parser';
 
 /** Shared HTTP setup used by main.ts and by the e2e tests. */
 export function setupApp(app: INestApplication): void {
