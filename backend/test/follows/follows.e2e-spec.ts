@@ -338,6 +338,16 @@ describe('follows endpoints (e2e)', () => {
       expect(res.body.statusCode).toBe(400);
     });
 
+    it.each([8.64e15, 8.64e15 - 1, 253402300800000, 253402300799999])(
+      'a well-formed cursor at the extreme date %d never yields a 5xx',
+      async (ms) => {
+        await seed(2);
+        const cursor = Buffer.from(`${ms}.1`).toString('base64url');
+        const res = await list('bob_02', kind, `?cursor=${cursor}`);
+        expect(res.status).toBeLessThan(500);
+      },
+    );
+
     it('404 for an unknown user', async () => {
       const res = await list('ghost', kind);
       expect(res.status).toBe(404);
