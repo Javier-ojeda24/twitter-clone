@@ -25,6 +25,8 @@ model User {
   following    Follow[] @relation("Following")
   /// Follows where this user is the followed one (their followers).
   followers    Follow[] @relation("Followers")
+  /// Tweets this user has liked.
+  likes        Like[]
 }
 
 model Session {
@@ -46,6 +48,7 @@ model Tweet {
   /// 1-280 Unicode code points, trimmed (validated in the API layer).
   content   String
   createdAt DateTime @default(now())
+  likes     Like[]
 
   @@index([authorId, createdAt])
   @@index([createdAt])
@@ -62,4 +65,16 @@ model Follow {
   @@unique([followerId, followingId])
   @@index([followingId])
   @@index([followerId, createdAt])
+}
+
+model Like {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tweetId   Int
+  tweet     Tweet    @relation(fields: [tweetId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, tweetId])
+  @@index([tweetId])
 }

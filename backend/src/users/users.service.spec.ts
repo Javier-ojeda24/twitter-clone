@@ -14,8 +14,12 @@ function build() {
   const findUnique = vi.fn().mockResolvedValue(withCounts);
   const update = vi.fn().mockResolvedValue({ ...row, name: 'New' });
   const findUniqueOrThrow = vi.fn().mockResolvedValue(row);
-  const prisma = { user: { findUnique, findUniqueOrThrow, update } } as unknown as PrismaService;
-  return { service: new UsersService(prisma), findUnique, findUniqueOrThrow, update };
+  const followFindUnique = vi.fn().mockResolvedValue(null);
+  const prisma = {
+    user: { findUnique, findUniqueOrThrow, update },
+    follow: { findUnique: followFindUnique },
+  } as unknown as PrismaService;
+  return { service: new UsersService(prisma), findUnique, findUniqueOrThrow, update, followFindUnique };
 }
 
 describe('UsersService.getPublicProfile', () => {
@@ -27,7 +31,7 @@ describe('UsersService.getPublicProfile', () => {
       include: { _count: { select: { followers: true, following: true } } },
     });
     expect(result).toEqual({
-      id: 1, username: 'Alice', name: 'Alice', bio: 'hi', createdAt, followersCount: 3, followingCount: 2,
+      id: 1, username: 'Alice', name: 'Alice', bio: 'hi', createdAt, followersCount: 3, followingCount: 2, isFollowing: false,
     });
   });
 
@@ -35,6 +39,46 @@ describe('UsersService.getPublicProfile', () => {
     const { service, findUnique } = build();
     findUnique.mockResolvedValue(null);
     await expect(service.getPublicProfile('ghost')).rejects.toBeInstanceOf(NotFoundException);
+  });
+});
+
+describe('UsersService.getPublicProfile isFollowing', () => {
+  it('is false and does not query follows without a viewer', async () => {
+    const { service, followFindUnique } = build();
+    expect((await service.getPublicProfile('alice')).isFollowing).toBe(false);
+    expect(followFindUnique).not.toHaveBeenCalled();
+  });
+
+  it("is false and does not query follows for the viewer's own profile", async () => {
+    const { service, followFindUnique } = build();
+    expect((await service.getPublicProfile('alice', 1)).isFollowing).toBe(false);
+    expect(followFindUnique).not.toHaveBeenCalled();
+  });
+
+  it('is true when a follow row (viewer -> profile) exists', async () => {
+    const { service, followFindUnique } = build();
+    followFindUnique.mockResolvedValue({ id: 9 });
+    const result = await service.getPublicProfile('alice', 2);
+    expect(followFindUnique).toHaveBeenCalledWith({
+      where: { followerId_followingId: { followerId: 2, followingId: 1 } },
+      select: { id: true },
+    });
+    expect(result.isFollowing).toBe(true);
+    expect(Object.keys(result).sort()).toEqual([
+      'bio', 'createdAt', 'followersCount', 'followingCount', 'id', 'isFollowing', 'name', 'username',
+    ]);
+  });
+
+  it('is false when the viewer does not follow the profile', async () => {
+    const { service } = build();
+    expect((await service.getPublicProfile('alice', 2)).isFollowing).toBe(false);
+  });
+
+  it('still throws NotFoundException for an unknown user with a viewer', async () => {
+    const { service, findUnique, followFindUnique } = build();
+    findUnique.mockResolvedValue(null);
+    await expect(service.getPublicProfile('ghost', 2)).rejects.toBeInstanceOf(NotFoundException);
+    expect(followFindUnique).not.toHaveBeenCalled();
   });
 });
 

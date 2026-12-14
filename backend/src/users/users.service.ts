@@ -13,11 +13,13 @@ export interface PublicProfile {
   createdAt: Date;
   followersCount: number;
   followingCount: number;
+  /** True only when the viewer (a valid session) follows this profile; false for anonymous and own profile. */
+  isFollowing: boolean;
 }
 
 type UserWithCounts = User & { _count: { followers: number; following: number } };
 
-const toPublicProfile = (user: UserWithCounts): PublicProfile => ({
+const toPublicProfile = (user: UserWithCounts, isFollowing: boolean): PublicProfile => ({
   id: user.id,
   username: user.username,
   name: user.name,
@@ -25,6 +27,7 @@ const toPublicProfile = (user: UserWithCounts): PublicProfile => ({
   createdAt: user.createdAt,
   followersCount: user._count.followers,
   followingCount: user._count.following,
+  isFollowing,
 });
 
 const toPublicUser = (user: User): PublicUser => ({
@@ -40,7 +43,7 @@ const toPublicUser = (user: User): PublicUser => ({
 export class UsersService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async getPublicProfile(username: string): Promise<PublicProfile> {
+  async getPublicProfile(username: string, viewerId?: number): Promise<PublicProfile> {
     const user = await this.prisma.user.findUnique({
       where: { usernameKey: username.toLowerCase() },
       include: { _count: { select: { followers: true, following: true } } },
@@ -48,7 +51,14 @@ export class UsersService {
     if (!user) {
       throw new NotFoundException('User not found');
     }
-    return toPublicProfile(user);
+    const isFollowing =
+      viewerId !== undefined &&
+      viewerId !== user.id &&
+      (await this.prisma.follow.findUnique({
+        where: { followerId_followingId: { followerId: viewerId, followingId: user.id } },
+        select: { id: true },
+      })) !== null;
+    return toPublicProfile(user, isFollowing);
   }
 
   /** Updates only name/bio of the given user; an empty dto writes nothing. */
