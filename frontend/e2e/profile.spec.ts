@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { followEndpointsExist, registerViaApi, signIn, uniqueUser } from './helpers'
+import { registerViaApi, signIn, uniqueUser } from './helpers'
 
 test.describe('profile', () => {
   test('edit own name and bio, avatar initials follow the name', async ({ page }, info) => {
@@ -59,11 +59,8 @@ test.describe('profile', () => {
     // the email must never be exposed
     await expect(page.getByText(other.email)).toHaveCount(0)
 
-    // Counts come from the follows branch: only asserted when the backend has them
-    if (await followEndpointsExist(page.request)) {
-      await expect(page.getByRole('definition')).toHaveText(['0', '0'])
-      await expect(page.getByText('followers', { exact: true })).toBeVisible()
-      await expect(page.getByText('following', { exact: true })).toBeVisible()
-    }
+    await expect(page.getByRole('definition')).toHaveText(['0', '0'])
+    await expect(page.getByText('followers', { exact: true })).toBeVisible()
+    await expect(page.getByText('following', { exact: true })).toBeVisible()
   })
 })

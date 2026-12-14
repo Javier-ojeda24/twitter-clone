@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
-import { useAuth } from '../auth/AuthContext'
+import { useAuth } from '../auth/useAuth'
 import { AuthLayout } from '../components/Layout'
 import { Button, ErrorMessage, Field, inputClass } from '../components/ui'
 

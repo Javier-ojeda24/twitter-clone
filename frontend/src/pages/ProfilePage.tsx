@@ -1,77 +1,59 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { useParams } from 'react-router'
 import { api, type Profile } from '../api/endpoints'
-import { useAuth } from '../auth/AuthContext'
+import { useAuth } from '../auth/useAuth'
 import { Avatar } from '../components/Avatar'
 import { Button, ErrorMessage, Field, inputClass } from '../components/ui'
+import { useIsFollowing } from '../lib/useIsFollowing'
 import { BIO_MAX, codePointLength } from '../lib/validation'
 
-const MAX_FOLLOW_PAGES = 20
-
-/** The API has no isFollowing flag: look for the profile in the viewer's following list. */
-async function findFollowing(viewer: string, target: string): Promise<boolean> {
-  let cursor: string | undefined
-  for (let page = 0; page < MAX_FOLLOW_PAGES; page++) {
-    const result = await api.following(viewer, cursor)
-    if (result.items.some((u) => u.username.toLowerCase() === target.toLowerCase())) return true
-    if (!result.nextCursor) return false
-    cursor = result.nextCursor
-  }
-  return false
-}
+type Loaded = { username: string; status: 'ready' | 'notfound' | 'error'; profile?: Profile; error?: string }
+type ProfileUpdate = Profile | ((p: Profile) => Profile)
 
 export function ProfilePage() {
   const { username = '' } = useParams()
   const { user } = useAuth()
-  const own = user?.username.toLowerCase() === username.toLowerCase()
-  const [profile, setProfile] = useState<Profile | null>(null)
-  const [status, setStatus] = useState<'loading' | 'ready' | 'notfound' | 'error'>('loading')
-  const [loadError, setLoadError] = useState('')
+  // The result remembers which username it belongs to: after a route change the old profile is never shown for the new one.
+  const [loaded, setLoaded] = useState<Loaded | null>(null)
 
   useEffect(() => {
     let active = true
-    setStatus('loading')
     api
       .profile(username)
-      .then((p) => {
-        if (!active) return
-        setProfile(p)
-        setStatus('ready')
-      })
+      .then((profile) => active && setLoaded({ username, status: 'ready', profile }))
       .catch((err) => {
         if (!active) return
-        if (err.status === 404) setStatus('notfound')
-        else {
-          setLoadError(err.message)
-          setStatus('error')
-        }
+        if (err.status === 404) setLoaded({ username, status: 'notfound' })
+        else setLoaded({ username, status: 'error', error: err.message })
       })
     return () => {
       active = false
     }
   }, [username])
 
-  if (status === 'loading') return <p role="status" className="text-slate-600">Loading profile…</p>
-  if (status === 'notfound')
+  const onProfile = useCallback((next: ProfileUpdate) => {
+    setLoaded((prev) =>
+      prev?.profile ? { ...prev, profile: typeof next === 'function' ? next(prev.profile) : next } : prev,
+    )
+  }, [])
+
+  const current = loaded?.username === username ? loaded : null
+  if (!current) return <p role="status" className="text-slate-600">Loading profile…</p>
+  if (current.status === 'notfound')
     return (
       <div className="py-12 text-center">
         <h1 className="text-2xl font-bold">User not found</h1>
         <p className="mt-2 text-slate-600">There is no user @{username}.</p>
       </div>
     )
-  if (status === 'error' || !profile) return <ErrorMessage>{loadError || 'Could not load the profile.'}</ErrorMessage>
+  if (!current.profile) return <ErrorMessage>{current.error || 'Could not load the profile.'}</ErrorMessage>
 
-  return (
-    <ProfileView
-      profile={profile}
-      own={own}
-      viewer={user?.username ?? ''}
-      onProfile={setProfile}
-    />
-  )
+  // `own` comes from the loaded profile, not from the URL, so it can never disagree with what is on screen.
+  const own = user?.username.toLowerCase() === current.profile.username.toLowerCase()
+  return <ProfileView profile={current.profile} own={own} viewer={user?.username ?? ''} onProfile={onProfile} />
 }
 
-function ProfileView({ profile, own, viewer, onProfile }: { profile: Profile; own: boolean; viewer: string; onProfile: (p: Profile) => void }) {
+function ProfileView({ profile, own, viewer, onProfile }: { profile: Profile; own: boolean; viewer: string; onProfile: (p: ProfileUpdate) => void }) {
   const { setUser } = useAuth()
   const [editing, setEditing] = useState(false)
   const joined = new Date(profile.createdAt).toLocaleDateString(undefined, { year: 'numeric', month: 'long' })
@@ -87,7 +69,7 @@ function ProfileView({ profile, own, viewer, onProfile }: { profile: Profile; ow
             </Button>
           )
         ) : (
-          <FollowButton target={profile.username} viewer={viewer} onCounts={onProfile} />
+          <FollowButton key={profile.username} target={profile.username} viewer={viewer} onProfile={onProfile} />
         )}
       </div>
       <div>
@@ -168,43 +150,65 @@ function EditForm({ profile, onCancel, onSaved }: { profile: Profile; onCancel: 
   )
 }
 
-function FollowButton({ target, viewer, onCounts }: { target: string; viewer: string; onCounts: (p: Profile) => void }) {
-  const [following, setFollowing] = useState<boolean | null>(null)
+function FollowButton({ target, viewer, onProfile }: { target: string; viewer: string; onProfile: (p: ProfileUpdate) => void }) {
+  const check = useIsFollowing(viewer, target)
+  const [local, setLocal] = useState<boolean | null>(null) // set by a successful follow/unfollow
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const following = local ?? (check.state === 'known' ? check.following : null)
 
-  useEffect(() => {
-    let active = true
-    findFollowing(viewer, target)
-      .then((f) => active && setFollowing(f))
-      .catch(() => active && setFollowing(false)) // unknown: idempotent endpoints make Follow safe
-    return () => {
-      active = false
-    }
-  }, [viewer, target])
-
-  const toggle = useCallback(async () => {
+  async function toggle() {
     const was = following === true
     setBusy(true)
     setError('')
-    setFollowing(!was) // optimistic, rolled back on failure
+    setNotice('')
+    setLocal(!was) // optimistic
     try {
       await (was ? api.unfollow(target) : api.follow(target))
-      onCounts(await api.profile(target)) // real counts from the server
     } catch (err) {
-      setFollowing(was)
+      setLocal(was) // the action itself failed: roll back
       setError((err as Error).message)
-    } finally {
       setBusy(false)
+      return
     }
-  }, [following, target, onCounts])
+    // From here on the action took effect (204): never roll back, whatever the refresh does.
+    try {
+      onProfile(await api.profile(target)) // real counts from the server
+    } catch {
+      const delta = was ? -1 : 1
+      onProfile((p) => ({
+        ...p,
+        followersCount: p.followersCount === undefined ? undefined : Math.max(0, p.followersCount + delta),
+      }))
+      setNotice('Saved, but the counts may be out of date.')
+    }
+    setBusy(false)
+  }
+
+  let label = 'Follow'
+  if (following === null) label = check.state === 'unknown' ? 'Follow status unknown' : 'Checking…'
+  else if (following) label = 'Unfollow'
 
   return (
     <div className="flex flex-col items-end gap-2">
       <Button variant={following ? 'secondary' : 'primary'} disabled={busy || following === null} onClick={() => void toggle()}>
-        {following ? 'Unfollow' : 'Follow'}
+        {label}
       </Button>
+      {following === null && check.state === 'unknown' && (
+        <>
+          <ErrorMessage>{`Could not check whether you follow @${target}.`}</ErrorMessage>
+          <Button variant="secondary" onClick={check.retry}>
+            Retry
+          </Button>
+        </>
+      )}
       <ErrorMessage>{error}</ErrorMessage>
+      {notice && (
+        <p role="status" className="text-sm text-slate-600">
+          {notice}
+        </p>
+      )}
     </div>
   )
 }

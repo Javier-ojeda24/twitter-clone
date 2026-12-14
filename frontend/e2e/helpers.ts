@@ -32,9 +32,3 @@ export async function loginViaApi(page: Page, user: TestUser): Promise<void> {
   const res = await page.request.post('/api/auth/login', { data: { identifier: user.username, password: user.password } })
   expect(res.status(), await res.text()).toBe(200)
 }
-
-/** The follow endpoints are not in every branch yet. An unauthenticated call is 404 when the route does not exist (401 otherwise). */
-export async function followEndpointsExist(request: APIRequestContext): Promise<boolean> {
-  const res = await request.post('/api/users/nobody/follow')
-  return res.status() !== 404
-}

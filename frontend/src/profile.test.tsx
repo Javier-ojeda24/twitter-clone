@@ -180,9 +180,54 @@ describe('follow button', () => {
     expect(screen.getByRole('button', { name: 'Follow' })).toBeInTheDocument()
   })
 
-  it('falls back to Follow if the following list cannot be read', async () => {
-    mockApi({ 'GET /auth/me': me, 'GET /users/bob': { status: 200, body: bob } })
+  it('keeps the new state and adjusts the counts locally when the refresh after follow fails', async () => {
+    let profileCalls = 0
+    const api = mockApi({
+      'GET /auth/me': me,
+      'GET /users/bob': () => (++profileCalls === 1 ? { status: 200, body: bob } : { status: 500, body: { message: 'boom' } }),
+      'GET /users/alice/following': emptyList,
+      'POST /users/bob/follow': { status: 204 },
+    })
     renderApp('/u/bob')
+    await userEvent.click(await screen.findByRole('button', { name: 'Follow' }))
+    expect(await screen.findByRole('button', { name: 'Unfollow' })).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByText('4')).toBeInTheDocument()) // 3 + 1, locally
+    expect(screen.queryByRole('alert')).toBeNull() // not a blocking error
+    expect(screen.getByRole('status')).toHaveTextContent(/counts may be out of date/i)
+    expect(api.of('POST', '/users/bob/follow')).toHaveLength(1)
+    expect(screen.getByRole('button', { name: 'Unfollow' })).toBeEnabled()
+  })
+
+  it('keeps the new state and adjusts the counts locally when the refresh after unfollow fails', async () => {
+    let profileCalls = 0
+    mockApi({
+      'GET /auth/me': me,
+      'GET /users/bob': () => (++profileCalls === 1 ? { status: 200, body: bob } : { status: 500, body: { message: 'boom' } }),
+      'GET /users/alice/following': { status: 200, body: { items: [{ id: 2, username: 'bob' }], nextCursor: null } },
+      'DELETE /users/bob/follow': { status: 204 },
+    })
+    renderApp('/u/bob')
+    await userEvent.click(await screen.findByRole('button', { name: 'Unfollow' }))
     expect(await screen.findByRole('button', { name: 'Follow' })).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByText('2')).toBeInTheDocument()) // 3 - 1, locally
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('does not show Follow as if known when the following list cannot be read; Retry recovers', async () => {
+    let scans = 0
+    mockApi({
+      'GET /auth/me': me,
+      'GET /users/bob': { status: 200, body: bob },
+      'GET /users/alice/following': () =>
+        ++scans === 1 ? { status: 500, body: { message: 'boom' } } : { status: 200, body: { items: [{ id: 2, username: 'bob' }], nextCursor: null } },
+    })
+    renderApp('/u/bob')
+    expect(await screen.findByRole('button', { name: /status unknown/i })).toBeDisabled()
+    expect(screen.queryByRole('button', { name: 'Follow' })).toBeNull()
+    expect(screen.getByRole('heading', { name: 'Bob Builder' })).toBeInTheDocument() // no logout/redirect for a non-401 failure
+    expect(screen.getByText(/could not check/i)).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(await screen.findByRole('button', { name: 'Unfollow' })).toBeInTheDocument()
   })
 })

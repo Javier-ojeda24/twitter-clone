@@ -30,7 +30,8 @@ export default defineConfig({
       stderr: 'pipe',
     },
     {
-      command: `pnpm exec vite --host 127.0.0.1 --port ${FRONTEND_PORT} --strictPort`,
+      // --bypass-lock: a dev server on another port (e.g. 5173) must not block the hermetic e2e server
+      command: `pnpm exec vite --host 127.0.0.1 --port ${FRONTEND_PORT} --strictPort --bypass-lock`,
       env: { BACKEND_URL: `http://127.0.0.1:${BACKEND_PORT}` },
       url: `http://127.0.0.1:${FRONTEND_PORT}/`,
       reuseExistingServer: false,
