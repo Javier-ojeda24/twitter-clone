@@ -209,6 +209,28 @@ describe('tweets endpoints (e2e)', () => {
       },
     );
 
+    it.each([
+      ['leading zero', (id: number) => `0${id}`],
+      ['plus sign', (id: number) => `+${id}`],
+      ['decimal point', (id: number) => `${id}.`],
+      ['decimal zero', (id: number) => `${id}.0`],
+      ['exponent', (id: number) => `${id}e0`],
+      ['hexadecimal', (id: number) => `0x${id.toString(16)}`],
+      ['binary', (id: number) => `0b${id.toString(2)}`],
+      ['octal', (id: number) => `0o${id.toString(8)}`],
+      ['leading space', (id: number) => `%20${id}`],
+      ['trailing space', (id: number) => `${id}%20`],
+    ])(
+      '404 for a non-canonical alias of an existing id (%s); the tweet is not deleted',
+      async (_label, alias) => {
+        const mine = await seed(aliceId);
+        const res = await del(aliceCookie, alias(mine.id));
+        expect(res.status).toBe(404);
+        expect(res.body).toEqual(NOT_FOUND);
+        expect(await t.prisma.tweet.count()).toBe(1);
+      },
+    );
+
     it('deleting twice: 204 then 404', async () => {
       const mine = await seed(aliceId);
       expect((await del(aliceCookie, mine.id)).status).toBe(204);
