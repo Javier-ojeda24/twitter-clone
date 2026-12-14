@@ -6,12 +6,13 @@ import { AuthModule } from './auth/auth.module.js';
 import { FollowsModule } from './follows/follows.module.js';
 import { LikesModule } from './likes/likes.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
+import { SearchModule } from './search/search.module.js';
 import { TimelineModule } from './timeline/timeline.module.js';
 import { TweetsModule } from './tweets/tweets.module.js';
 import { UsersModule } from './users/users.module.js';
 
 @Module({
-  imports: [ConfigModule.forRoot({ isGlobal: true }), PrismaModule, AuthModule, UsersModule, TweetsModule, FollowsModule, TimelineModule, LikesModule],
+  imports: [ConfigModule.forRoot({ isGlobal: true }), PrismaModule, AuthModule, UsersModule, TweetsModule, FollowsModule, TimelineModule, LikesModule, SearchModule],
   controllers: [AppController],
   providers: [AppService],
 })
