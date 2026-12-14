@@ -12,7 +12,7 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       include: ['src/**/*.ts'],
-      exclude: ['src/generated/**', 'src/main.ts', 'src/**/*.spec.ts'],
+      exclude: ['src/generated/**', 'src/main.ts', 'src/seed/seed.main.ts', 'src/**/*.spec.ts'],
     },
   },
 });
