@@ -8,9 +8,10 @@ const row = {
   id: 1, email: 'a@b.com', username: 'Alice', usernameKey: 'alice', name: 'Alice',
   bio: 'hi', passwordHash: 'HASH', createdAt, updatedAt: createdAt,
 };
+const withCounts = { ...row, _count: { followers: 3, following: 2 } };
 
 function build() {
-  const findUnique = vi.fn().mockResolvedValue(row);
+  const findUnique = vi.fn().mockResolvedValue(withCounts);
   const update = vi.fn().mockResolvedValue({ ...row, name: 'New' });
   const findUniqueOrThrow = vi.fn().mockResolvedValue(row);
   const prisma = { user: { findUnique, findUniqueOrThrow, update } } as unknown as PrismaService;
@@ -21,8 +22,13 @@ describe('UsersService.getPublicProfile', () => {
   it('looks up by lowercase usernameKey and returns only public fields', async () => {
     const { service, findUnique } = build();
     const result = await service.getPublicProfile('ALICE');
-    expect(findUnique).toHaveBeenCalledWith({ where: { usernameKey: 'alice' } });
-    expect(result).toEqual({ id: 1, username: 'Alice', name: 'Alice', bio: 'hi', createdAt });
+    expect(findUnique).toHaveBeenCalledWith({
+      where: { usernameKey: 'alice' },
+      include: { _count: { select: { followers: true, following: true } } },
+    });
+    expect(result).toEqual({
+      id: 1, username: 'Alice', name: 'Alice', bio: 'hi', createdAt, followersCount: 3, followingCount: 2,
+    });
   });
 
   it('throws NotFoundException for an unknown username', async () => {

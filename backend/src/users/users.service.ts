@@ -11,14 +11,20 @@ export interface PublicProfile {
   name: string;
   bio: string;
   createdAt: Date;
+  followersCount: number;
+  followingCount: number;
 }
 
-const toPublicProfile = (user: User): PublicProfile => ({
+type UserWithCounts = User & { _count: { followers: number; following: number } };
+
+const toPublicProfile = (user: UserWithCounts): PublicProfile => ({
   id: user.id,
   username: user.username,
   name: user.name,
   bio: user.bio,
   createdAt: user.createdAt,
+  followersCount: user._count.followers,
+  followingCount: user._count.following,
 });
 
 const toPublicUser = (user: User): PublicUser => ({
@@ -37,6 +43,7 @@ export class UsersService {
   async getPublicProfile(username: string): Promise<PublicProfile> {
     const user = await this.prisma.user.findUnique({
       where: { usernameKey: username.toLowerCase() },
+      include: { _count: { select: { followers: true, following: true } } },
     });
     if (!user) {
       throw new NotFoundException('User not found');

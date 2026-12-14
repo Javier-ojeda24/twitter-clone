@@ -5,7 +5,7 @@ import { createTestApp, TestApp } from '../helpers/test-app.js';
 const alice = { email: 'Alice@Example.com', username: 'Alice_01', name: 'Alice', password: 'correct-horse' };
 const bob = { email: 'bob@example.com', username: 'Bob_02', name: 'Bob', password: 'battery-staple' };
 const meUser = { email: 'me@example.com', username: 'me', name: 'Me Myself', password: 'password-me' };
-const PUBLIC_KEYS = ['bio', 'createdAt', 'id', 'name', 'username'];
+const PUBLIC_KEYS = ['bio', 'createdAt', 'followersCount', 'followingCount', 'id', 'name', 'username'];
 const USER_KEYS = ['bio', 'createdAt', 'email', 'id', 'name', 'username'];
 
 describe('users endpoints (e2e)', () => {
@@ -52,6 +52,12 @@ describe('users endpoints (e2e)', () => {
         expect(text).not.toContain('usernamekey');
       },
     );
+
+    it('followersCount and followingCount are 0 for a user without follows', async () => {
+      const res = await http().get('/users/alice_01');
+      expect(res.body.followersCount).toBe(0);
+      expect(res.body.followingCount).toBe(0);
+    });
 
     it('same body with a valid session cookie', async () => {
       const anon = await http().get('/users/alice_01');

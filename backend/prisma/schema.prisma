@@ -21,6 +21,10 @@ model User {
   updatedAt    DateTime @updatedAt
   sessions     Session[]
   tweets       Tweet[]
+  /// Follows where this user is the follower (the users they follow).
+  following    Follow[] @relation("Following")
+  /// Follows where this user is the followed one (their followers).
+  followers    Follow[] @relation("Followers")
 }
 
 model Session {
@@ -45,4 +49,17 @@ model Tweet {
 
   @@index([authorId, createdAt])
   @@index([createdAt])
+}
+
+model Follow {
+  id          Int      @id @default(autoincrement())
+  followerId  Int
+  follower    User     @relation("Following", fields: [followerId], references: [id], onDelete: Cascade)
+  followingId Int
+  following   User     @relation("Followers", fields: [followingId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+
+  @@unique([followerId, followingId])
+  @@index([followingId])
+  @@index([followerId, createdAt])
 }
