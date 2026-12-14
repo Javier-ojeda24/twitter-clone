@@ -47,6 +47,23 @@ describe('parseCursor', () => {
     expect(parseCursor(cursor)).toEqual({ createdAt, id: 42 });
   });
 
+  it('rejects a non-canonical spelling of an otherwise valid cursor', () => {
+    // 4 payload bytes leave 4 spare bits in the last base64url char, so another
+    // last char can decode to the very same bytes.
+    const canonical = encodeCursor({ createdAt: new Date(1), id: 10 });
+    const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+    const variant = [...alphabet]
+      .map((ch) => canonical.slice(0, -1) + ch)
+      .find(
+        (candidate) =>
+          candidate !== canonical &&
+          Buffer.from(candidate, 'base64url').equals(Buffer.from(canonical, 'base64url')),
+      );
+    expect(variant).toBeDefined();
+    expect(() => parseCursor(variant)).toThrow(BadRequestException);
+    expect(parseCursor(canonical)).toEqual({ createdAt: new Date(1), id: 10 });
+  });
+
   const b64 = (s: string) => Buffer.from(s).toString('base64url');
   it.each([
     '',
