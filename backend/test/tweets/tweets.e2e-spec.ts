@@ -14,7 +14,7 @@ const bob = {
   name: 'Bob',
   password: 'battery-staple',
 };
-const TWEET_KEYS = ['author', 'content', 'createdAt', 'id'];
+const TWEET_KEYS = ['author', 'content', 'createdAt', 'id', 'likedByMe', 'likesCount'];
 const NOT_FOUND = { message: 'Tweet not found' };
 const FORBIDDEN = { message: 'You can only delete your own tweets' };
 
@@ -71,6 +71,8 @@ describe('tweets endpoints (e2e)', () => {
 
       expect(res.status).toBe(201);
       expect(Object.keys(res.body as object).sort()).toEqual(TWEET_KEYS);
+      expect(res.body.likesCount).toBe(0);
+      expect(res.body.likedByMe).toBe(false);
       const body = res.body as {
         id: number;
         content: string;

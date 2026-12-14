@@ -11,6 +11,8 @@ export interface TweetView {
   content: string;
   createdAt: Date;
   author: { id: number; username: string; name: string };
+  likesCount: number;
+  likedByMe: boolean;
 }
 
 @Injectable()
@@ -28,7 +30,8 @@ export class TweetsService {
         author: { select: { id: true, username: true, name: true } },
       },
     });
-    return tweet;
+    // A brand-new tweet has no likes yet.
+    return { ...tweet, likesCount: 0, likedByMe: false };
   }
 
   /** Deletes the tweet only when it belongs to `userId`. */

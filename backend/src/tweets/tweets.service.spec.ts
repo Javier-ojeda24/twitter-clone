@@ -61,7 +61,11 @@ describe('TweetsService', () => {
         'content',
         'createdAt',
         'id',
+        'likedByMe',
+        'likesCount',
       ]);
+      expect(view.likesCount).toBe(0);
+      expect(view.likedByMe).toBe(false);
       expect(view.author).toEqual({
         id: aliceId,
         username: 'alice',
