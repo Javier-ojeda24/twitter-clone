@@ -5,12 +5,14 @@ import { encodeCursor } from '../follows/pagination.js';
 import { TimelineService } from './timeline.service.js';
 
 const at = (n: number) => new Date(Date.UTC(2026, 0, 1, 0, 0, n));
-const row = (id: number, n: number) => ({
+const row = (id: number, n: number, likes = 0, liked = false) => ({
   id,
   content: `t${id}`,
   createdAt: at(n),
   authorId: 7,
   author: { id: 7, username: 'Bob', name: 'Bob' },
+  _count: { likes },
+  likes: liked ? [{ id: 1000 + id }] : [],
 });
 
 function build(rows: ReturnType<typeof row>[] = []) {
@@ -33,6 +35,8 @@ describe('TimelineService.getTimeline', () => {
         content: true,
         createdAt: true,
         author: { select: { id: true, username: true, name: true } },
+        _count: { select: { likes: true } },
+        likes: { where: { userId: 5 }, select: { id: true } },
       },
     });
   });
@@ -51,11 +55,11 @@ describe('TimelineService.getTimeline', () => {
   });
 
   it('returns the item shape only and a nextCursor of the last returned item when more rows exist', async () => {
-    const { service } = build([row(3, 3), row(2, 2), row(1, 1)]);
+    const { service } = build([row(3, 3, 4, true), row(2, 2), row(1, 1)]);
     const page = await service.getTimeline(5, { limit: '2' });
     expect(page.items).toEqual([
-      { id: 3, content: 't3', createdAt: at(3), author: { id: 7, username: 'Bob', name: 'Bob' } },
-      { id: 2, content: 't2', createdAt: at(2), author: { id: 7, username: 'Bob', name: 'Bob' } },
+      { id: 3, content: 't3', createdAt: at(3), author: { id: 7, username: 'Bob', name: 'Bob' }, likesCount: 4, likedByMe: true },
+      { id: 2, content: 't2', createdAt: at(2), author: { id: 7, username: 'Bob', name: 'Bob' }, likesCount: 0, likedByMe: false },
     ]);
     expect(page.nextCursor).toBe(encodeCursor({ createdAt: at(2), id: 2 }));
   });

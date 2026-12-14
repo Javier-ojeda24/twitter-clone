@@ -263,4 +263,104 @@ describe('User and Session models', () => {
       ]);
     });
   });
+
+  describe('Like model', () => {
+    const makeUser = (n: string) =>
+      prisma.user.create({
+        data: userData({
+          email: `${n}@example.com`,
+          username: n,
+          usernameKey: n,
+        }),
+      });
+    const makeTweet = async (n: string) => {
+      const author = await makeUser(n);
+      return prisma.tweet.create({ data: { authorId: author.id, content: n } });
+    };
+    const columns = async (index: string) =>
+      (
+        await prisma.$queryRawUnsafe<{ name: string }[]>(
+          `PRAGMA index_info("${index}")`,
+        )
+      ).map((c) => c.name);
+
+    it('stores a like with its user, tweet and a creation date', async () => {
+      const tweet = await makeTweet('alice');
+      const bob = await makeUser('bob');
+
+      const like = await prisma.like.create({
+        data: { userId: bob.id, tweetId: tweet.id },
+      });
+
+      expect(like).toMatchObject({ userId: bob.id, tweetId: tweet.id });
+      expect(like.id).toBeGreaterThan(0);
+      expect(like.createdAt).toBeInstanceOf(Date);
+    });
+
+    it('rejects a duplicate (user, tweet) pair but allows another user or tweet', async () => {
+      const tweet = await makeTweet('alice');
+      const other = await makeTweet('carol');
+      const bob = await makeUser('bob');
+      const pair = { userId: bob.id, tweetId: tweet.id };
+      await prisma.like.create({ data: pair });
+
+      await expect(prisma.like.create({ data: pair })).rejects.toMatchObject({
+        code: 'P2002',
+      });
+      await prisma.like.create({ data: { userId: bob.id, tweetId: other.id } });
+      await prisma.like.create({ data: { userId: tweet.authorId, tweetId: tweet.id } });
+      expect(await prisma.like.count()).toBe(3);
+    });
+
+    it('rejects a like whose user or tweet does not exist', async () => {
+      const tweet = await makeTweet('alice');
+
+      await expect(
+        prisma.like.create({ data: { userId: 9999, tweetId: tweet.id } }),
+      ).rejects.toMatchObject({ code: 'P2003' });
+      await expect(
+        prisma.like.create({ data: { userId: tweet.authorId, tweetId: 9999 } }),
+      ).rejects.toMatchObject({ code: 'P2003' });
+      expect(await prisma.like.count()).toBe(0);
+    });
+
+    it('deletes the likes of a deleted tweet and keeps the others', async () => {
+      const t1 = await makeTweet('alice');
+      const t2 = await makeTweet('carol');
+      const bob = await makeUser('bob');
+      await prisma.like.create({ data: { userId: bob.id, tweetId: t1.id } });
+      await prisma.like.create({ data: { userId: bob.id, tweetId: t2.id } });
+
+      await prisma.tweet.delete({ where: { id: t1.id } });
+
+      const left = await prisma.like.findMany();
+      expect(left).toHaveLength(1);
+      expect(left[0]).toMatchObject({ userId: bob.id, tweetId: t2.id });
+    });
+
+    it('deletes the likes given by a deleted user and keeps the others', async () => {
+      const tweet = await makeTweet('alice');
+      const bob = await makeUser('bob');
+      const carol = await makeUser('carol');
+      await prisma.like.create({ data: { userId: bob.id, tweetId: tweet.id } });
+      await prisma.like.create({ data: { userId: carol.id, tweetId: tweet.id } });
+
+      await prisma.user.delete({ where: { id: bob.id } });
+
+      const left = await prisma.like.findMany();
+      expect(left).toHaveLength(1);
+      expect(left[0]).toMatchObject({ userId: carol.id });
+    });
+
+    it('creates the unique pair index and the tweetId index', async () => {
+      const rows = await prisma.$queryRawUnsafe<{ name: string }[]>(
+        "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'Like'",
+      );
+      const names = rows.map((r) => r.name);
+      expect(names).toContain('Like_userId_tweetId_key');
+      expect(names).toContain('Like_tweetId_idx');
+      expect(await columns('Like_userId_tweetId_key')).toEqual(['userId', 'tweetId']);
+      expect(await columns('Like_tweetId_idx')).toEqual(['tweetId']);
+    });
+  });
 });

@@ -8,6 +8,8 @@ export interface TimelineItem {
   content: string;
   createdAt: Date;
   author: { id: number; username: string; name: string };
+  likesCount: number;
+  likedByMe: boolean;
 }
 
 export interface TimelinePage {
@@ -49,6 +51,9 @@ export class TimelineService {
         content: true,
         createdAt: true,
         author: { select: { id: true, username: true, name: true } },
+        // Aggregated in the same query: no per-tweet round trips.
+        _count: { select: { likes: true } },
+        likes: { where: { userId: viewerId }, select: { id: true } },
       },
     });
 
@@ -60,6 +65,8 @@ export class TimelineService {
         content: row.content,
         createdAt: row.createdAt,
         author: { id: row.author.id, username: row.author.username, name: row.author.name },
+        likesCount: row._count.likes,
+        likedByMe: row.likes.length > 0,
       })),
       nextCursor: rows.length > limit && last ? encodeCursor({ createdAt: last.createdAt, id: last.id }) : null,
     };
