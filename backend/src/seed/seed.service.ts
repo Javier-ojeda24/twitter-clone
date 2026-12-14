@@ -1,6 +1,6 @@
 import { PasswordService } from '../auth/password.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { SAMPLE_PASSWORD, buildSeedPlan } from './seed.plan.js';
+import { PlannedUser, SAMPLE_PASSWORD, buildSeedPlan } from './seed.plan.js';
 
 export interface SeedCount {
   /** Rows inserted by this run. */
@@ -44,7 +44,7 @@ export async function runSeed(
   });
   const known = new Set(existing.map((u) => u.email));
   const newUsers = plan.users.filter((u) => !known.has(u.email));
-  const userRows = [];
+  const userRows: (PlannedUser & { passwordHash: string })[] = [];
   for (const u of newUsers) {
     userRows.push({ ...u, passwordHash: await passwords.hash(SAMPLE_PASSWORD) });
   }
