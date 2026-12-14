@@ -23,7 +23,7 @@ export interface SeedCliDeps {
 
 /** The seed is a development tool: it must never run against production. */
 export function assertNotProduction(env: Env): void {
-  if (env.NODE_ENV === 'production') {
+  if (env.NODE_ENV?.trim().toLowerCase() === 'production') {
     throw new Error(
       'Refusing to run the seed when NODE_ENV=production: it inserts sample users with a public password.',
     );
