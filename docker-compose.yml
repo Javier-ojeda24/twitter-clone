@@ -10,6 +10,7 @@
 # Settings (inline on purpose: no env_file, no .env files):
 #   PORT           backend listen port (default 3000; nginx proxies to backend:3000)
 #   DATABASE_URL   SQLite file; file:/data/app.db lives on the named volume `db-data`
+#   UPLOAD_DIR     where uploaded images are stored; /data/uploads is on the same `db-data` volume
 #   SEED_ON_START  "true" runs the idempotent seed at each start (set "false" to skip)
 # SECURITY: the seed creates 14 accounts with the public sample password on every start
 # and port 8080 is published on all host interfaces. Fine for a local demo; for anything
@@ -24,6 +25,7 @@ services:
     environment:
       PORT: "3000"
       DATABASE_URL: file:/data/app.db
+      UPLOAD_DIR: /data/uploads
       SEED_ON_START: "true"
     volumes:
       - db-data:/data
