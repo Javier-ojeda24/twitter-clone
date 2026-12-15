@@ -12,7 +12,19 @@ export default defineConfig({
       '/api': {
         target: process.env.BACKEND_URL ?? 'http://localhost:3000',
         changeOrigin: true,
+        // Real-time WebSocket (S25): /api/ws is forwarded as an Upgrade to the backend /ws.
+        ws: true,
         rewrite: (path) => path.replace(/^\/api/, ''),
+        // changeOrigin rewrites Host to the backend, but the backend checks the browser Origin
+        // against X-Forwarded-Host / Host: pass the browser's own host:port (same as nginx).
+        configure: (proxy) => {
+          proxy.on('proxyReq', (proxyReq, req) => {
+            if (req.headers.host) proxyReq.setHeader('X-Forwarded-Host', req.headers.host)
+          })
+          proxy.on('proxyReqWs', (proxyReq, req) => {
+            if (req.headers.host) proxyReq.setHeader('X-Forwarded-Host', req.headers.host)
+          })
+        },
       },
       // Uploaded images (S24) are served by the backend under /media/<name>: same origin, prefix kept (no rewrite).
       '/media': {
