@@ -1,0 +1,17 @@
+# Build context = repo root (see docker-compose.yml). Keep it small and free of host artifacts.
+**/node_modules
+**/dist
+**/coverage
+**/*.tsbuildinfo
+.git
+.worktrees
+odd
+capturas
+**/test-results
+**/playwright-report
+**/*.db
+**/*.db-journal
+# Never ship env files (the project forbids creating or reading them; config is inline in compose).
+**/.env*
+**/*.log
+backend/src/generated

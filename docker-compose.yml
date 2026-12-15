@@ -1,0 +1,48 @@
+# Twitter Clone: backend + frontend (+ seeded SQLite) with Docker.
+#
+#   Start (build + run, seeded):   docker compose up --build
+#   Open:                          http://localhost:8080
+#   Sample login:                  ana@example.com / Password123!
+#   Logs:                          docker compose logs -f
+#   Stop:                          docker compose down
+#   Stop and RESET data (volume):  docker compose down -v
+#
+# Settings (inline on purpose: no env_file, no .env files):
+#   PORT           backend listen port (default 3000; nginx proxies to backend:3000)
+#   DATABASE_URL   SQLite file; file:/data/app.db lives on the named volume `db-data`
+#   SEED_ON_START  "true" runs the idempotent seed at each start (set "false" to skip)
+# SECURITY: the seed creates 14 accounts with the public sample password on every start
+# and port 8080 is published on all host interfaces. Fine for a local demo; for anything
+# else set SEED_ON_START="false" and bind the port to loopback ("127.0.0.1:8080:80").
+# Trade-off: NODE_ENV is NOT set to production because the seed refuses to run then;
+# the session cookie is therefore not `Secure`, which lets login work over plain http.
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    environment:
+      PORT: "3000"
+      DATABASE_URL: file:/data/app.db
+      SEED_ON_START: "true"
+    volumes:
+      - db-data:/data
+    # init: a tiny init is PID 1 so SIGTERM from `docker stop` reaches node (a bare PID 1
+    # ignores signals without a handler and gets SIGKILLed after the grace period).
+    # The healthcheck lives only in backend/Dockerfile (single source of truth).
+    init: true
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "8080:80"
+    restart: unless-stopped
+
+volumes:
+  db-data:
