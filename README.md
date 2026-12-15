@@ -69,7 +69,7 @@ Fewest steps. You only need Git and Docker Desktop (Docker with the Compose plug
 
 4. Log in with `ana@example.com` and `Password123!`.
 
-   - You should see: the Home timeline with seeded tweets.
+   - You should see: the Home timeline with seeded tweets. Login always lands on Home (`/`).
 
 5. Try the app.
 
@@ -172,7 +172,7 @@ Needs Git, Node.js 24.18.0 and pnpm 12.29.0 (see [Prerequisites](#prerequisites)
 
 9. Open <http://localhost:5173> and log in with `ana@example.com` and `Password123!`.
 
-   - You should see: the Home timeline with seeded tweets. Login plus the timeline through the Vite proxy showed content 6.6 s after the backend process started (6.5 s, 6.6 s, 6.6 s over 3 runs).
+   - You should see: the Home timeline with seeded tweets (login always lands on Home). Login plus the timeline through the Vite proxy showed content 6.6 s after the backend process started (6.5 s, 6.6 s, 6.6 s over 3 runs).
    - Then try the app as in step 5 of [Path A](#path-a-docker).
 
 Details for each step: [Installation](#installation), [Seed data](#seed-data), [Run in development mode](#run-in-development-mode).
@@ -383,13 +383,21 @@ Security notes for the demo setup are in [limitations](#known-trade-offs-and-lim
 
 ### Feature tour
 
-1. Register at `/register` (email, username, name, password) or log in at `/login` with email or username. Routes other than login/register require a session.
-2. Home (`/`): compose a tweet (1 to 280 characters, optional image), see the timeline of the people you follow plus your own tweets, newest first, with a "Load more" button (cursor pagination). Delete your own tweets. Like and unlike with a visible counter.
-3. Images: attach a JPEG, PNG or WebP (up to 5 MB) to a tweet. On your own profile you can change or remove your avatar; without an avatar the UI shows an initials placeholder.
-4. Profile (`/u/:username`): name, bio, avatar, followers and following counts and lists, follow/unfollow button. Edit your name and bio on your own profile.
+1. Register at `/register` (email, username, name, password) or log in at `/login` with email or username. Routes other than login/register require a session. After a successful login you always land on the Home feed (`/`), never on the profile or on the page that sent you to the login form, and Back does not return to the login form. Opening a protected URL while logged out goes to `/login` first and then to `/`. Registration does not sign you in: it sends you to `/login`.
+2. Home (`/`): compose a tweet (1 to 280 characters, optional image), see the timeline of the people you follow plus your own tweets, newest first, with a "Load more" button (cursor pagination). Delete your own tweets: a confirmation dialog ("Delete tweet?", buttons Delete and Cancel) opens first and nothing is sent until you confirm. Like and unlike with a visible counter.
+3. Images: attach a JPEG, PNG or WebP (up to 5 MB) to a tweet. On your own profile you can change or remove your avatar (removing asks "Remove photo?" first); without an avatar the UI shows an initials placeholder.
+4. Profile (`/u/:username`): name, bio, avatar, followers and following counts and lists, follow/unfollow button, and the user's own tweets (newest first, "Load more", like toggle, delete on your own tweets with the same confirmation, "No tweets yet" when empty). Edit your name and bio on your own profile.
+   - Every date and time in the UI is formatted with `en-US` (for example "Joined December 2026"), whatever the browser language or time zone.
 5. Search (`/search`): find users by name or username.
 6. Real time: open the app in two browsers as two users where one follows the other. A new tweet, a deletion or a like change from the followed user reaches the other tab over one WebSocket (`/api/ws`). New tweets do not jump into the list: a banner "Show N new tweets" appears at the top of the timeline (shows "50+" above 50) and clicking it inserts them. Deleted tweets disappear immediately and like counters update in place. If the connection drops, the client reconnects with backoff (1 s doubling up to 30 s, with jitter) and resyncs the timeline silently.
 7. Light/dark theme toggle and a responsive layout (mobile bottom bar below 640 px, rail on larger screens).
+8. Confirmations: deleting a tweet (Home and profile), removing your photo and logging out (account menu in the rail, Log out button in the mobile bar) each open an accessible modal dialog. Cancel (focused first), Escape or a click on the backdrop close it without sending anything and focus returns to the control you used; Tab stays inside the dialog. While the request runs the confirm button is disabled and shows progress; if it fails the dialog stays open with the error so you can retry.
+9. X-style look: the UI follows the dark x.com home layout (X logo, left rail with a white Post pill, centre column, right column with a rounded search box). The X logo is a trademark of X Corp and is used at the author's request. The font is the system stack that x.com itself falls back to (its own typeface is proprietary).
+10. Decorative placeholders: some elements exist only to match the look of x.com and are **not functional**. They are plain elements marked `aria-disabled="true"` (no link, button or list role), never navigate, never call the API, and show neutral invented text:
+    - Left rail (from 1280 px): Explore, Notifications, Follow, Chat, Calls, Grok, History, Creator Studio, Articles, Premium, More.
+    - Home tabs: For you, Following, News, Sports, Politics. The timeline below is always the same one (your own tweets plus the people you follow), whatever tab looks selected.
+    - Right column (from 1000 px): the cards Subscribe to Premium, Today's News, What's happening and Who to follow, with sample text and sample accounts (`@example_1`, `@example_2`).
+    - The working features are Home, Search, Profile, Post, tweets, likes, follows, real-time updates and the "Show N new tweets" bar.
 
 ## Technical decisions
 
@@ -411,6 +419,8 @@ Models (`backend/prisma/schema.prisma`): `User`, `Session`, `Tweet`, `Follow`, `
 - **Like:** unique `(userId, tweetId)`, index on `tweetId`; likes cascade with the tweet or user. Every tweet returned by the API has `likesCount` and `likedByMe`.
 - Follower, following and like counts are live `COUNT` aggregates; there are no denormalized counters.
 - **Timeline** (`GET /timeline`): the tweets of the people the viewer follows plus the viewer's own, newest first (`createdAt` desc, `id` desc). Pagination is keyset (cursor), not offset: `?cursor=&limit=`, default 20, max 50, `nextCursor` is `null` on the last page. The page of tweet ids is selected with `authorId IN (followed UNION self)` in a raw SQL query (Prisma cannot express the UNION subquery), which lets SQLite use the `(authorId, createdAt)` index instead of scanning the `createdAt` index over all tweets; then the tweets, authors and like data are loaded for those ids. On the measured dataset this took a quiet viewer from about 2 ms to 0.3 ms at 50,000 tweets. Tests assert the query plans (no full `Tweet` scan for the timeline, no temp b-tree for followers).
+- **Profile tweets** (`GET /users/:username/tweets`): needs a session (same guard as the timeline). Returns only the tweets authored by that user, newest first, with the same item shape as `GET /timeline` (`id`, `content`, `imageUrl`, `createdAt`, `author`, `likesCount`, `likedByMe` for the viewer) and `{items, nextCursor}`. `limit` and `cursor` follow the same rules, 400 errors and messages as `GET /timeline` (default 20, max 50). An unknown username answers `404 {"message":"User not found"}` (the lookup is case-insensitive, like the profile). Any logged-in user can read any profile's tweets, followed or not. It uses the existing `(authorId, createdAt)` index; no migration.
+- **Dates:** every user-visible date or time in the frontend uses an explicit `en-US` locale (`frontend/src/lib/time.ts`), never the browser's.
 
 ### Authentication
 
@@ -488,7 +498,7 @@ Each item is stated once, with its consequence.
 **Real time**
 
 - Fan-out is in-process for one backend replica. Each event scans the author's followers in the database, and bursts of likes on one tweet are not coalesced: each like sends an event. Cost per event is proportional to the number of followers.
-- Only the Home timeline reacts to events; the profile has no live tweet list.
+- Only the Home timeline reacts to events; the profile tweet list is not live (it loads when the page opens and on "Load more").
 
 **Tests**
 

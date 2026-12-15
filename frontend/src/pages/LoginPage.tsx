@@ -2,7 +2,6 @@ import { useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { useAuth } from '../auth/useAuth'
 import { AuthLayout } from '../components/Layout'
-import { redirectTarget } from '../lib/redirect'
 import { Button, ErrorMessage, Field, inputClass, Notice, PasswordInput } from '../components/ui'
 
 export function LoginPage() {
@@ -22,7 +21,7 @@ export function LoginPage() {
     setBusy(true)
     try {
       await login(identifier.trim(), password)
-      navigate(redirectTarget(state), { replace: true })
+      navigate('/', { replace: true }) // always the feed, whatever page sent the user here (S27b)
     } catch (err) {
       setError((err as Error).message)
     } finally {

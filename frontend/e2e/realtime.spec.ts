@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page, type TestInfo, type WebSocketRoute } from '@playwright/test'
-import { followViaApi, logOut, signIn, uniqueUser } from './helpers'
+import { confirmDelete, followViaApi, logOut, signIn, uniqueUser } from './helpers'
 
 // S25: real-time timeline over ONE WebSocket per tab (/api/ws), against the real backend. Every actor lives in its own
 // browser context (own cookie jar), so A, B and the stranger C are really three different sessions.
@@ -172,12 +172,14 @@ test.describe('real-time timeline (S25)', () => {
 
       // Delete the one already in B's list
       await tweetIn(a.page, first).getByRole('button', { name: 'Delete tweet' }).click()
+      await confirmDelete(a.page)
       await expect(tweetIn(a.page, first)).toHaveCount(0)
       await expect(tweetIn(b.page, first)).toHaveCount(0)
       await expect(showOne(b.page)).toBeVisible()
 
       // Delete the pending one: the banner goes away and the tweet never shows up
       await tweetIn(a.page, second).getByRole('button', { name: 'Delete tweet' }).click()
+      await confirmDelete(a.page)
       await expect(banner(b.page)).toHaveCount(0)
       await expect(b.page.getByText(second)).toHaveCount(0)
     } finally {

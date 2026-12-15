@@ -2,6 +2,7 @@ import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import { alice, mockApi } from './test/api'
+import { confirmDialog } from './test/dialog'
 import { renderApp } from './test/renderApp'
 
 const me = { status: 200, body: alice }
@@ -76,6 +77,7 @@ describe('app shell, desktop rail (>= 640)', () => {
     renderApp('/')
     await userEvent.click(await screen.findByRole('button', { name: /^Account menu/ }))
     await userEvent.click(screen.getByRole('menuitem', { name: 'Log out' }))
+    await confirmDialog('Log out?', 'Log out')
     expect(await screen.findByRole('heading', { name: 'Log in' })).toBeInTheDocument()
   })
 

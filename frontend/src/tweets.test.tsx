@@ -2,6 +2,7 @@ import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { alice, emptyTimeline, mockApi, type Handler } from './test/api'
+import { confirmDelete, findDialog } from './test/dialog'
 import { renderApp } from './test/renderApp'
 
 const me = { status: 200, body: alice }
@@ -120,6 +121,7 @@ describe('tweet rendering and deletion', () => {
     await userEvent.type(await compose(), 'bye')
     await userEvent.click(screen.getByRole('button', { name: 'Post' }))
     await userEvent.click(await screen.findByRole('button', { name: 'Delete tweet' }))
+    await confirmDelete()
 
     await screen.findByText('Follow people to see their tweets here.')
     expect(screen.queryByText('bye')).toBeNull()
@@ -138,7 +140,8 @@ describe('tweet rendering and deletion', () => {
     await userEvent.type(await compose(), 'stay')
     await userEvent.click(screen.getByRole('button', { name: 'Post' }))
     await userEvent.click(await screen.findByRole('button', { name: 'Delete tweet' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('You can only delete your own tweets')
+    await confirmDelete()
+    expect(await within(await findDialog('Delete tweet?')).findByRole('alert')).toHaveTextContent('You can only delete your own tweets')
     expect(screen.getByText('stay')).toBeInTheDocument()
   })
 })

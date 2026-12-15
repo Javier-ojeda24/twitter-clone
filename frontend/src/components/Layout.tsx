@@ -1,18 +1,19 @@
-import { Link, Navigate, NavLink, Outlet, useLocation } from 'react-router'
+import { useRef, useState } from 'react'
+import { Link, Navigate, NavLink, Outlet } from 'react-router'
 import { useAuth } from '../auth/useAuth'
-import { redirectTarget } from '../lib/redirect'
 import { useMinWidth } from '../lib/useMinWidth'
 import { AccountMenu } from './AccountMenu'
-import { BrandMark, Icon } from './Icon'
+import { Icon, XLogo } from './Icon'
+import { RailPlaceholder } from './Placeholders'
 import { RealtimeProvider } from './RealtimeProvider'
 import { RightRail } from './RightRail'
 import { ThemeToggle } from './ThemeToggle'
-import { ErrorMessage } from './ui'
+import { LogoutDialog } from './LogoutDialog'
 
 function LoadingScreen() {
   return (
     <div role="status" className="grid min-h-screen place-items-center bg-bg">
-      <BrandMark className="size-12 animate-pulse" />
+      <XLogo className="size-12 animate-pulse text-fg" />
       <span className="sr-only">Loading…</span>
     </div>
   )
@@ -24,7 +25,7 @@ export function AuthLayout({ children }: { children: React.ReactNode }) {
       <ThemeToggle className="absolute top-3 right-3 inline-flex size-11 items-center justify-center rounded-full border border-line-strong text-fg hover:bg-hover" />
       <div className="w-full max-w-md">
         <div className="mb-6 flex flex-col items-center text-center">
-          <BrandMark className="mb-3 size-12" />
+          <XLogo className="mb-3 size-12 text-fg" />
           <h1 className="text-3xl font-bold tracking-tight text-fg">Twitter Clone</h1>
           <p className="mt-1 text-sm text-muted">Short posts, real conversations.</p>
         </div>
@@ -36,14 +37,15 @@ export function AuthLayout({ children }: { children: React.ReactNode }) {
 
 /** Rail items (>= 640): icon + label from lg, icon only below. */
 const railLink = ({ isActive }: { isActive: boolean }) =>
-  `flex h-[50px] w-fit items-center gap-5 rounded-full px-3 text-xl hover:bg-sunken xl:pr-6 ${isActive ? 'font-bold text-fg' : 'font-normal text-fg'}`
+  `flex h-[50px] w-fit items-center gap-5 rounded-full px-3 text-xl hover:bg-sunken [@media(max-height:900px)]:h-11 xl:pr-6 ${isActive ? 'font-bold text-fg' : 'font-normal text-fg'}`
 
 /** Bottom tab bar items (< 640). */
 const tabBase = 'flex min-h-[53px] flex-1 items-center justify-center'
 const tabLink = ({ isActive }: { isActive: boolean }) => `${tabBase} ${isActive ? 'text-fg' : 'text-muted hover:text-fg'}`
 
 function BottomBar({ username }: { username: string }) {
-  const { logout } = useAuth()
+  const [confirming, setConfirming] = useState(false)
+  const trigger = useRef<HTMLButtonElement>(null)
   return (
     <nav
       aria-label="Main"
@@ -62,10 +64,11 @@ function BottomBar({ username }: { username: string }) {
         <span className="sr-only">Profile</span>
       </NavLink>
       <ThemeToggle className={`${tabBase} text-muted hover:text-fg`} />
-      <button type="button" onClick={() => void logout()} className={`${tabBase} text-muted hover:text-danger`}>
+      <button ref={trigger} type="button" onClick={() => setConfirming(true)} className={`${tabBase} text-muted hover:text-danger`}>
         <Icon name="logout" className="size-7" />
         <span className="sr-only">Log out</span>
       </button>
+      {confirming && <LogoutDialog onClose={() => setConfirming(false)} returnFocusRef={trigger} />}
     </nav>
   )
 }
@@ -87,10 +90,10 @@ function Fab() {
 /** Left rail: brand, nav, Post pill, account card. */
 function LeftRail({ username }: { username: string }) {
   return (
-    <header className="sticky top-0 flex h-screen w-[88px] shrink-0 flex-col justify-between px-2 py-1 xl:w-[275px] xl:px-3">
-      <div className="flex flex-col items-start gap-1">
+    <header className="sticky top-0 flex h-screen w-[88px] shrink-0 flex-col justify-between overflow-y-auto px-2 py-1 xl:w-[275px] xl:px-3">
+      <div className="flex flex-col items-start gap-0.5">
         <Link to="/" aria-label="Twitter Clone" className="inline-flex size-[52px] items-center justify-center rounded-full hover:bg-sunken">
-          <BrandMark className="size-8" />
+          <XLogo className="size-7 text-fg" />
         </Link>
         <nav aria-label="Main" className="flex flex-col items-start gap-1">
           <NavLink to="/" end className={railLink}>
@@ -101,16 +104,27 @@ function LeftRail({ username }: { username: string }) {
             <Icon name="search" className="size-7" />
             <span className="sr-only xl:not-sr-only">Search</span>
           </NavLink>
+          <RailPlaceholder icon="explore" label="Explore" />
+          <RailPlaceholder icon="bell" label="Notifications" />
+          <RailPlaceholder icon="follow" label="Follow" />
+          <RailPlaceholder icon="mail" label="Chat" />
+          <RailPlaceholder icon="phone" label="Calls" />
+          <RailPlaceholder icon="slashCircle" label="Grok" />
+          <RailPlaceholder icon="clock" label="History" />
+          <RailPlaceholder icon="studio" label="Creator Studio" />
+          <RailPlaceholder icon="article" label="Articles" />
+          <RailPlaceholder icon="star" label="Premium" />
           <NavLink to={`/u/${username}`} className={railLink}>
             <Icon name="user" className="size-7" />
             <span className="sr-only xl:not-sr-only">Profile</span>
           </NavLink>
+          <RailPlaceholder icon="moreCircle" label="More" />
         </nav>
         {/* Opens the composer on Home (focus handled by HomePage via location state) */}
         <Link
           to="/"
           state={{ compose: true }}
-          className="mt-3 inline-flex size-[52px] items-center justify-center self-center rounded-full bg-fill text-[17px] font-bold text-accent-contrast hover:bg-fill-hover xl:w-full xl:self-stretch"
+          className="mt-3 inline-flex size-[52px] items-center justify-center self-center rounded-full bg-inverse text-[17px] font-bold text-on-inverse hover:bg-inverse-hover xl:w-full xl:self-stretch"
         >
           <Icon name="compose" className="size-6 xl:hidden" />
           <span className="sr-only xl:not-sr-only">Post</span>
@@ -125,12 +139,12 @@ function LeftRail({ username }: { username: string }) {
 
 /** Protected shell. < 640: top bar + bottom icon bar + FAB. >= 640: icon rail; >= 1280: labelled rail. >= 1000: right column (search + About). */
 export function ProtectedLayout() {
-  const { user, loading, logoutError } = useAuth()
-  const location = useLocation()
+  const { user, loading } = useAuth()
   const wide = useMinWidth(40) // rem, like Tailwind's sm
   const side = useMinWidth(62.5) // 1000px: right column
   if (loading) return <LoadingScreen />
-  if (!user) return <Navigate to="/login" replace state={{ from: `${location.pathname}${location.search}${location.hash}` }} />
+  // No "return to" state on purpose (S27b): whoever logs in always lands on the feed.
+  if (!user) return <Navigate to="/login" replace />
   return (
     // One socket per tab, alive only while this protected shell (= a logged-in user) is mounted.
     <RealtimeProvider>
@@ -138,11 +152,6 @@ export function ProtectedLayout() {
         <div className="mx-auto flex w-full justify-center">
           {wide ? <LeftRail username={user.username} /> : <BottomBar username={user.username} />}
           <main className="min-h-screen w-full min-w-0 max-w-[600px] pb-24 sm:border-x sm:border-line sm:pb-0">
-            {logoutError && (
-              <div className="px-4 pt-3">
-                <ErrorMessage>{logoutError}</ErrorMessage>
-              </div>
-            )}
             <Outlet />
           </main>
           {side && <RightRail />}
@@ -155,8 +164,7 @@ export function ProtectedLayout() {
 
 export function GuestOnly({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth()
-  const state = useLocation().state
   if (loading) return <LoadingScreen />
-  if (user) return <Navigate to={redirectTarget(state)} replace />
+  if (user) return <Navigate to="/" replace />
   return <>{children}</>
 }

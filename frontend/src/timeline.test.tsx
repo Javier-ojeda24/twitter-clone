@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { alice, mockApi, type Handler } from './test/api'
+import { confirmDelete, findDialog } from './test/dialog'
 import { renderApp } from './test/renderApp'
 
 const me = { status: 200, body: alice }
@@ -158,6 +159,7 @@ describe('delete own tweet from the timeline', () => {
     const api = mockApi({ 'GET /auth/me': me, 'GET /timeline': page([mine, tweet(2)]), 'DELETE /tweets/7': { status: 204 } })
     renderApp('/')
     await userEvent.click(await screen.findByRole('button', { name: 'Delete tweet' }))
+    await confirmDelete()
     await waitFor(() => expect(screen.queryByText('my own')).toBeNull())
     expect(screen.getByText('tweet number 2')).toBeInTheDocument()
     expect(api.of('DELETE', '/tweets/7')[0].init.credentials).toBe('same-origin')
@@ -171,7 +173,8 @@ describe('delete own tweet from the timeline', () => {
     })
     renderApp('/')
     await userEvent.click(await screen.findByRole('button', { name: 'Delete tweet' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('You can only delete your own tweets')
+    await confirmDelete()
+    expect(await within(await findDialog('Delete tweet?')).findByRole('alert')).toHaveTextContent('You can only delete your own tweets')
     expect(screen.getByText('my own')).toBeInTheDocument()
   })
 })
