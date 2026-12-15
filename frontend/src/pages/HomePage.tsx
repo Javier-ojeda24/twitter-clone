@@ -1,20 +1,64 @@
-import { useState } from 'react'
 import { useLocation } from 'react-router'
-import type { Tweet } from '../api/endpoints'
+import { useAuth } from '../auth/useAuth'
 import { ComposeTweet } from '../components/ComposeTweet'
 import { PageHeader } from '../components/PageHeader'
-import { SessionTweets } from '../components/SessionTweets'
+import { TweetItem } from '../components/TweetItem'
+import { Button, EmptyState, ErrorMessage, Skeleton } from '../components/ui'
+import { useTimeline } from '../lib/useTimeline'
 
 export function HomePage() {
-  const [tweets, setTweets] = useState<Tweet[]>([])
+  const { user } = useAuth()
+  const timeline = useTimeline()
   const location = useLocation()
   // The rail "Post" link navigates here with state.compose: every click has a new location key -> focus the composer.
   const focusKey = (location.state as { compose?: boolean } | null)?.compose ? location.key : undefined
+  const { items, phase, error } = timeline
+
   return (
     <>
       <PageHeader title="Home" heading />
-      <ComposeTweet focusKey={focusKey} onPosted={(t) => setTweets((prev) => [t, ...prev])} />
-      <SessionTweets tweets={tweets} onDeleted={(id) => setTweets((prev) => prev.filter((t) => t.id !== id))} />
+      <ComposeTweet focusKey={focusKey} onPosted={timeline.prepend} />
+      <section>
+        {error && (
+          <div className="border-b border-line p-4">
+            <ErrorMessage>{error}</ErrorMessage>
+            {phase === 'error' && (
+              <Button variant="secondary" className="mt-3" onClick={timeline.retry}>
+                Retry
+              </Button>
+            )}
+          </div>
+        )}
+        {!error && <ErrorMessage />}
+        {phase === 'loading' && items.length === 0 && (
+          <div role="status" aria-label="Loading timeline" className="space-y-4 p-4">
+            {[0, 1, 2].map((i) => (
+              <Skeleton key={i} className="h-16 w-full" />
+            ))}
+          </div>
+        )}
+        {phase === 'ready' && items.length === 0 && <EmptyState icon="message" title="Follow people to see their tweets here." />}
+        {items.length > 0 && (
+          <ul aria-label="Timeline">
+            {items.map((t) => (
+              <TweetItem
+                key={t.id}
+                tweet={t}
+                mine={t.author.id === user?.id}
+                onToggleLike={() => void timeline.toggleLike(t)}
+                onDelete={() => void timeline.remove(t.id)}
+              />
+            ))}
+          </ul>
+        )}
+        {timeline.hasMore && (
+          <div className="flex justify-center p-4">
+            <Button variant="secondary" disabled={timeline.loadingMore} onClick={() => void timeline.loadMore()}>
+              Load more
+            </Button>
+          </div>
+        )}
+      </section>
     </>
   )
 }

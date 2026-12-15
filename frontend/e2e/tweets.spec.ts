@@ -1,10 +1,10 @@
 import { expect, test } from '@playwright/test'
 import { signIn, uniqueUser } from './helpers'
 
-const LIST = 'Your tweets this session'
+const LIST = 'Timeline'
 
 test.describe('compose tweet', () => {
-  test('post, see it in the session list, delete it', async ({ page }, info) => {
+  test('post, see it in the timeline, delete it', async ({ page }, info) => {
     await signIn(page, uniqueUser(info, 'tw'))
     const box = page.getByRole('textbox', { name: 'Tweet text' })
     const post = page.getByRole('button', { name: 'Post' })
@@ -22,7 +22,7 @@ test.describe('compose tweet', () => {
 
     await list.getByRole('button', { name: 'Delete tweet' }).click()
     await expect(page.getByText(text)).toHaveCount(0)
-    await expect(page.getByText('No tweets posted in this session yet.')).toBeVisible()
+    await expect(page.getByText('Follow people to see their tweets here.')).toBeVisible()
   })
 
   test('counter and Post button at 280 vs 281 characters, emoji count once', async ({ page }, info) => {

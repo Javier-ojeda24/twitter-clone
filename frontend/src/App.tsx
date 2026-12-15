@@ -5,6 +5,7 @@ import { HomePage } from './pages/HomePage'
 import { LoginPage } from './pages/LoginPage'
 import { ProfilePage } from './pages/ProfilePage'
 import { RegisterPage } from './pages/RegisterPage'
+import { SearchPage } from './pages/SearchPage'
 import { ThemeProvider } from './theme/ThemeProvider'
 
 /** Routes + theme + auth. The router itself is provided by main.tsx (BrowserRouter) or by tests (MemoryRouter). */
@@ -17,6 +18,7 @@ function App() {
           <Route path="/register" element={<GuestOnly><RegisterPage /></GuestOnly>} />
           <Route element={<ProtectedLayout />}>
             <Route path="/" element={<HomePage />} />
+            <Route path="/search" element={<SearchPage />} />
             <Route path="/u/:username" element={<ProfilePage />} />
           </Route>
           <Route path="*" element={<GuestOnly><LoginPage /></GuestOnly>} />

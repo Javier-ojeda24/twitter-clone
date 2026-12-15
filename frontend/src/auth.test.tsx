@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
 import App from './App'
-import { alice, mockApi } from './test/api'
+import { alice, emptyTimeline, mockApi } from './test/api'
 import { renderApp } from './test/renderApp'
 
 const unauth = { status: 401, body: { message: 'Unauthorized' } }
@@ -114,6 +114,7 @@ describe('logout failure', () => {
   it('keeps the user signed in and shows an error when POST /auth/logout fails (no unhandled rejection)', async () => {
     const api = mockApi({
       'GET /auth/me': { status: 200, body: alice },
+      'GET /timeline': emptyTimeline,
       'POST /auth/logout': { status: 500, body: { message: 'boom' } },
     })
     renderApp('/')
@@ -129,6 +130,7 @@ describe('logout failure', () => {
     let profileCalls = 0
     mockApi({
       'GET /auth/me': () => (signedIn ? { status: 200, body: alice } : unauth),
+      'GET /timeline': emptyTimeline,
       'POST /auth/logout': { status: 500, body: { message: 'boom' } },
       // First visit: the session has expired (401 sends the user to /login); afterwards the profile loads.
       'GET /users/alice': () => {
