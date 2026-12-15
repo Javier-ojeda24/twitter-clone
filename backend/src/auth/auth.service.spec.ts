@@ -7,7 +7,7 @@ import { PasswordService } from './password.service.js';
 const dto = { email: 'a@b.com', username: 'Alice', name: 'Alice', password: 'password1' };
 const row = {
   id: 1, email: 'a@b.com', username: 'Alice', usernameKey: 'alice', name: 'Alice',
-  bio: '', passwordHash: 'HASH', createdAt: new Date(), updatedAt: new Date(),
+  bio: '', avatarFile: null, passwordHash: 'HASH', createdAt: new Date(), updatedAt: new Date(),
 };
 
 function build(findUnique = vi.fn().mockResolvedValue(null), create = vi.fn().mockResolvedValue(row)) {
@@ -24,7 +24,7 @@ describe('AuthService.register', () => {
       data: { email: 'a@b.com', username: 'Alice', usernameKey: 'alice', name: 'Alice', passwordHash: 'HASH' },
     });
     expect(result).toEqual({
-      id: 1, email: 'a@b.com', username: 'Alice', name: 'Alice', bio: '', createdAt: row.createdAt,
+      id: 1, email: 'a@b.com', username: 'Alice', name: 'Alice', bio: '', avatarUrl: null, createdAt: row.createdAt,
     });
   });
 

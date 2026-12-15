@@ -13,6 +13,7 @@ import {
   createTestDatabase,
   TestDatabase,
 } from '../../test/helpers/test-database.js';
+import { MediaService } from '../media/media.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { TweetsService } from './tweets.service.js';
 
@@ -29,7 +30,7 @@ describe('TweetsService', () => {
       getOrThrow: () => database.url,
     } as unknown as ConfigService);
     await prisma.onModuleInit();
-    service = new TweetsService(prisma);
+    service = new TweetsService(prisma, { save: vi.fn(), remove: vi.fn() } as unknown as MediaService);
   });
   afterAll(async () => {
     await prisma.onModuleDestroy();
@@ -61,6 +62,7 @@ describe('TweetsService', () => {
         'content',
         'createdAt',
         'id',
+        'imageUrl',
         'likedByMe',
         'likesCount',
       ]);
@@ -70,6 +72,7 @@ describe('TweetsService', () => {
         id: aliceId,
         username: 'alice',
         name: 'ALICE',
+        avatarUrl: null,
       });
       expect(view.content).toBe('hello');
       expect(view.createdAt).toBeInstanceOf(Date);
@@ -80,6 +83,36 @@ describe('TweetsService', () => {
         authorId: aliceId,
         content: 'hello',
       });
+    });
+  });
+
+  describe('create with an image', () => {
+    const image = { buffer: Buffer.alloc(4), size: 4 };
+    const build = (save: () => Promise<string>) => {
+      const media = { save: vi.fn(save), remove: vi.fn() };
+      return { media, svc: new TweetsService(prisma, media as unknown as MediaService) };
+    };
+
+    it('stores the saved name and returns its public url', async () => {
+      const { svc, media } = build(() => Promise.resolve(`${'a'.repeat(32)}.png`));
+      const view = await svc.create(aliceId, { content: 'pic' }, image);
+      expect(view.imageUrl).toBe(`/media/${'a'.repeat(32)}.png`);
+      expect(media.remove).not.toHaveBeenCalled();
+    });
+
+    it('removes the file when the insert fails', async () => {
+      const { svc, media } = build(() => Promise.resolve(`${'b'.repeat(32)}.png`));
+      await expect(svc.create(999999, { content: 'pic' }, image)).rejects.toBeDefined();
+      expect(media.remove).toHaveBeenCalledWith(`${'b'.repeat(32)}.png`);
+      expect(await prisma.tweet.count()).toBe(0);
+    });
+
+    it('removes the image file of a deleted tweet only after the row is gone', async () => {
+      const name = `${'c'.repeat(32)}.jpg`;
+      const { svc, media } = build(() => Promise.resolve(name));
+      const view = await svc.create(aliceId, { content: 'pic' }, image);
+      await svc.remove(aliceId, view.id);
+      expect(media.remove).toHaveBeenCalledWith(name);
     });
   });
 

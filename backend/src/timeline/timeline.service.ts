@@ -1,13 +1,15 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '../generated/prisma/client.js';
 import { encodeCursor, parseCursor, parseLimit } from '../follows/pagination.js';
+import { mediaUrl } from '../media/media-url.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 export interface TimelineItem {
   id: number;
   content: string;
   createdAt: Date;
-  author: { id: number; username: string; name: string };
+  imageUrl: string | null;
+  author: { id: number; username: string; name: string; avatarUrl: string | null };
   likesCount: number;
   likedByMe: boolean;
 }
@@ -84,7 +86,8 @@ export class TimelineService {
         id: true,
         content: true,
         createdAt: true,
-        author: { select: { id: true, username: true, name: true } },
+        imageFile: true,
+        author: { select: { id: true, username: true, name: true, avatarFile: true } },
         // Aggregated in the same query: no per-tweet round trips.
         _count: { select: { likes: true } },
         likes: { where: { userId: viewerId }, select: { id: true } },
@@ -103,7 +106,13 @@ export class TimelineService {
         id: row.id,
         content: row.content,
         createdAt: row.createdAt,
-        author: { id: row.author.id, username: row.author.username, name: row.author.name },
+        imageUrl: mediaUrl(row.imageFile),
+        author: {
+          id: row.author.id,
+          username: row.author.username,
+          name: row.author.name,
+          avatarUrl: mediaUrl(row.author.avatarFile),
+        },
         likesCount: row._count.likes,
         likedByMe: row.likes.length > 0,
       })),

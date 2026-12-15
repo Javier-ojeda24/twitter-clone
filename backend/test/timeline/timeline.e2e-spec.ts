@@ -7,8 +7,8 @@ const alice = { email: 'alice@example.com', username: 'Alice_01', name: 'Alice',
 const bob = { email: 'bob@example.com', username: 'Bob_02', name: 'Bob', password: 'battery-staple' };
 const carol = { email: 'carol@example.com', username: 'Carol_03', name: 'Carol', password: 'carol-password' };
 const PAGE_KEYS = ['items', 'nextCursor'];
-const ITEM_KEYS = ['author', 'content', 'createdAt', 'id', 'likedByMe', 'likesCount'];
-const AUTHOR_KEYS = ['id', 'name', 'username'];
+const ITEM_KEYS = ['author', 'content', 'createdAt', 'id', 'imageUrl', 'likedByMe', 'likesCount'];
+const AUTHOR_KEYS = ['avatarUrl', 'id', 'name', 'username'];
 const T0 = Date.UTC(2026, 11, 1, 12, 0, 0);
 const at = (n: number) => new Date(T0 + n * 60_000);
 type Item = {
@@ -17,7 +17,7 @@ type Item = {
   createdAt: string;
   likesCount: number;
   likedByMe: boolean;
-  author: { id: number; username: string; name: string };
+  author: { id: number; username: string; name: string; avatarUrl: string | null };
 };
 
 describe('GET /timeline (e2e)', () => {
@@ -89,7 +89,7 @@ describe('GET /timeline (e2e)', () => {
       expect(item.likedByMe).toBe(false);
     }
     expect((res.body.items as Item[])[0]).toMatchObject({
-      author: { id: bobId, username: 'Bob_02', name: 'Bob' },
+      author: { id: bobId, username: 'Bob_02', name: 'Bob', avatarUrl: null },
     });
     const text = res.text.toLowerCase();
     expect(text).not.toContain('email');

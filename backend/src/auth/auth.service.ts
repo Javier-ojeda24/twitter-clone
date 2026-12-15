@@ -6,6 +6,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import type { User } from '../generated/prisma/client.js';
+import { mediaUrl } from '../media/media-url.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { LoginDto } from './dto/login.dto.js';
 import { RegisterDto } from './dto/register.dto.js';
@@ -17,6 +18,7 @@ export interface PublicUser {
   username: string;
   name: string;
   bio: string;
+  avatarUrl: string | null;
   createdAt: Date;
 }
 
@@ -27,12 +29,13 @@ export const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
 
 const sha256Hex = (value: string): string => createHash('sha256').update(value).digest('hex');
 
-const toPublicUser = (user: User): PublicUser => ({
+export const toPublicUser = (user: User): PublicUser => ({
   id: user.id,
   email: user.email,
   username: user.username,
   name: user.name,
   bio: user.bio,
+  avatarUrl: mediaUrl(user.avatarFile),
   createdAt: user.createdAt,
 });
 

@@ -5,8 +5,8 @@ import { createTestApp, TestApp } from '../helpers/test-app.js';
 const alice = { email: 'Alice@Example.com', username: 'Alice_01', name: 'Alice', password: 'correct-horse' };
 const bob = { email: 'bob@example.com', username: 'Bob_02', name: 'Bob', password: 'battery-staple' };
 const meUser = { email: 'me@example.com', username: 'me', name: 'Me Myself', password: 'password-me' };
-const PUBLIC_KEYS = ['bio', 'createdAt', 'followersCount', 'followingCount', 'id', 'isFollowing', 'name', 'username'];
-const USER_KEYS = ['bio', 'createdAt', 'email', 'id', 'name', 'username'];
+const PUBLIC_KEYS = ['avatarUrl', 'bio', 'createdAt', 'followersCount', 'followingCount', 'id', 'isFollowing', 'name', 'username'];
+const USER_KEYS = ['avatarUrl', 'bio', 'createdAt', 'email', 'id', 'name', 'username'];
 
 describe('users endpoints (e2e)', () => {
   let t: TestApp;

@@ -22,8 +22,8 @@ function build() {
 const row = (id: number, minutes: number, extra: Record<string, unknown> = {}) => ({
   id,
   createdAt: new Date(t0.getTime() - minutes * 60_000),
-  follower: { id: 100 + id, username: `U${id}`, name: `N${id}`, bio: `B${id}`, email: 'x@y.z' },
-  following: { id: 200 + id, username: `V${id}`, name: `M${id}`, bio: `C${id}`, email: 'x@y.z' },
+  follower: { id: 100 + id, username: `U${id}`, name: `N${id}`, bio: `B${id}`, avatarFile: null, email: 'x@y.z' },
+  following: { id: 200 + id, username: `V${id}`, name: `M${id}`, bio: `C${id}`, avatarFile: null, email: 'x@y.z' },
   ...extra,
 });
 
@@ -119,8 +119,8 @@ describe('FollowsService lists', () => {
     const res = await ctx.service.listFollowers('bob_02', {});
     expect(res).toEqual({
       items: [
-        { id: 102, username: 'U2', name: 'N2', bio: 'B2', followedAt: row(2, 1).createdAt },
-        { id: 101, username: 'U1', name: 'N1', bio: 'B1', followedAt: row(1, 2).createdAt },
+        { id: 102, username: 'U2', name: 'N2', bio: 'B2', avatarUrl: null, followedAt: row(2, 1).createdAt },
+        { id: 101, username: 'U1', name: 'N1', bio: 'B1', avatarUrl: null, followedAt: row(1, 2).createdAt },
       ],
       nextCursor: null,
     });

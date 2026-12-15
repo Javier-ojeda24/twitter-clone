@@ -2,7 +2,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createTestApp, TestApp } from '../helpers/test-app.js';
 
-const KEYS = ['bio', 'id', 'name', 'username'];
+const KEYS = ['avatarUrl', 'bio', 'id', 'name', 'username'];
 const BS = String.fromCharCode(92);
 const EMOJI = String.fromCodePoint(0x1f600);
 const BAD_LIMIT = { message: 'limit must be an integer between 1 and 50' };
@@ -45,7 +45,7 @@ describe('GET /search/users (e2e)', () => {
       await mkUser('bob_02', 'Bob');
       const res = await q('alice').expect(200);
       expect(Object.keys(res.body)).toEqual(['items']);
-      expect(res.body.items).toEqual([{ id: u.id, username: 'Alice_01', name: 'Alice Liddell', bio: 'hello' }]);
+      expect(res.body.items).toEqual([{ id: u.id, username: 'Alice_01', name: 'Alice Liddell', bio: 'hello', avatarUrl: null }]);
       expect(Object.keys(res.body.items[0]).sort()).toEqual(KEYS);
       expect(JSON.stringify(res.body)).not.toMatch(/email|passwordHash|usernameKey|secret-hash|example\.com/);
     });

@@ -39,3 +39,6 @@ Thumbs.db
 
 # Generated Prisma client (rebuilt by `prisma generate`)
 backend/src/generated/
+
+# Uploaded images (S24)
+uploads/

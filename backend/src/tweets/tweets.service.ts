@@ -3,6 +3,9 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { mediaUrl } from '../media/media-url.js';
+import { MediaService } from '../media/media.service.js';
+import type { UploadedImage } from '../media/uploaded-image.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { CreateTweetDto } from './dto/create-tweet.dto.js';
 
@@ -10,35 +13,60 @@ export interface TweetView {
   id: number;
   content: string;
   createdAt: Date;
-  author: { id: number; username: string; name: string };
+  imageUrl: string | null;
+  author: { id: number; username: string; name: string; avatarUrl: string | null };
   likesCount: number;
   likedByMe: boolean;
 }
 
 @Injectable()
 export class TweetsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly media: MediaService,
+  ) {}
 
   /** The author always comes from the session user, never from the request body. */
-  async create(authorId: number, dto: CreateTweetDto): Promise<TweetView> {
-    const tweet = await this.prisma.tweet.create({
-      data: { authorId, content: dto.content },
-      select: {
-        id: true,
-        content: true,
-        createdAt: true,
-        author: { select: { id: true, username: true, name: true } },
-      },
-    });
-    // A brand-new tweet has no likes yet.
-    return { ...tweet, likesCount: 0, likedByMe: false };
+  async create(authorId: number, dto: CreateTweetDto, image?: UploadedImage): Promise<TweetView> {
+    // The DTO is already validated; the file is checked and written only now, and removed if the insert fails.
+    const imageFile = image ? await this.media.save(image) : null;
+    try {
+      const tweet = await this.prisma.tweet.create({
+        data: { authorId, content: dto.content, imageFile },
+        select: {
+          id: true,
+          content: true,
+          createdAt: true,
+          imageFile: true,
+          author: { select: { id: true, username: true, name: true, avatarFile: true } },
+        },
+      });
+      // A brand-new tweet has no likes yet.
+      return {
+        id: tweet.id,
+        content: tweet.content,
+        createdAt: tweet.createdAt,
+        imageUrl: mediaUrl(tweet.imageFile),
+        author: {
+          id: tweet.author.id,
+          username: tweet.author.username,
+          name: tweet.author.name,
+          avatarUrl: mediaUrl(tweet.author.avatarFile),
+        },
+        likesCount: 0,
+        likedByMe: false,
+      };
+    } catch (error) {
+      await this.media.remove(imageFile);
+      throw error;
+    }
   }
 
   /** Deletes the tweet only when it belongs to `userId`. */
   async remove(userId: number, tweetId: number): Promise<void> {
     const tweet = await this.prisma.tweet.findUnique({
       where: { id: tweetId },
-      select: { authorId: true },
+      select: { authorId: true, imageFile: true },
     });
     if (!tweet) {
       throw new NotFoundException({ message: 'Tweet not found' });
@@ -56,5 +84,7 @@ export class TweetsService {
     if (count === 0) {
       throw new NotFoundException({ message: 'Tweet not found' });
     }
+    // Only the request that actually deleted the row removes the file.
+    await this.media.remove(tweet.imageFile);
   }
 }

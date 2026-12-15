@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { parseLimit } from '../follows/pagination.js';
+import { mediaUrl } from '../media/media-url.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 export const MAX_QUERY_LENGTH = 50;
@@ -9,6 +10,7 @@ export interface SearchUserItem {
   username: string;
   name: string;
   bio: string;
+  avatarUrl: string | null;
 }
 
 export interface SearchResult {
@@ -53,14 +55,14 @@ export class SearchService {
     const contains = `%${escapeLike(q)}%`;
     const prefix = `${escapeLike(q.toLowerCase())}%`;
 
-    const rows = await this.prisma.$queryRaw<SearchUserItem[]>`
-      SELECT id, username, name, bio FROM "User"
+    const rows = await this.prisma.$queryRaw<(Omit<SearchUserItem, 'avatarUrl'> & { avatarFile: string | null })[]>`
+      SELECT id, username, name, bio, avatarFile FROM "User"
       WHERE username LIKE ${contains} ESCAPE '\\' OR name LIKE ${contains} ESCAPE '\\'
       ORDER BY CASE WHEN usernameKey LIKE ${prefix} ESCAPE '\\' THEN 0 ELSE 1 END, usernameKey, id
       LIMIT ${limit}`;
 
     return {
-      items: rows.map((row) => ({ id: Number(row.id), username: row.username, name: row.name, bio: row.bio })),
+      items: rows.map((row) => ({ id: Number(row.id), username: row.username, name: row.name, bio: row.bio, avatarUrl: mediaUrl(row.avatarFile) })),
     };
   }
 }

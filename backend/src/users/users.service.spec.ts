@@ -1,12 +1,13 @@
 import { NotFoundException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
+import { MediaService } from '../media/media.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { UsersService } from './users.service.js';
 
 const createdAt = new Date();
 const row = {
   id: 1, email: 'a@b.com', username: 'Alice', usernameKey: 'alice', name: 'Alice',
-  bio: 'hi', passwordHash: 'HASH', createdAt, updatedAt: createdAt,
+  bio: 'hi', avatarFile: null, passwordHash: 'HASH', createdAt, updatedAt: createdAt,
 };
 const withCounts = { ...row, _count: { followers: 3, following: 2 } };
 
@@ -19,7 +20,7 @@ function build() {
     user: { findUnique, findUniqueOrThrow, update },
     follow: { findUnique: followFindUnique },
   } as unknown as PrismaService;
-  return { service: new UsersService(prisma), findUnique, findUniqueOrThrow, update, followFindUnique };
+  return { service: new UsersService(prisma, { save: vi.fn(), remove: vi.fn() } as unknown as MediaService), findUnique, findUniqueOrThrow, update, followFindUnique };
 }
 
 describe('UsersService.getPublicProfile', () => {
@@ -31,7 +32,7 @@ describe('UsersService.getPublicProfile', () => {
       include: { _count: { select: { followers: true, following: true } } },
     });
     expect(result).toEqual({
-      id: 1, username: 'Alice', name: 'Alice', bio: 'hi', createdAt, followersCount: 3, followingCount: 2, isFollowing: false,
+      id: 1, username: 'Alice', name: 'Alice', bio: 'hi', avatarUrl: null, createdAt, followersCount: 3, followingCount: 2, isFollowing: false,
     });
   });
 
@@ -65,7 +66,7 @@ describe('UsersService.getPublicProfile isFollowing', () => {
     });
     expect(result.isFollowing).toBe(true);
     expect(Object.keys(result).sort()).toEqual([
-      'bio', 'createdAt', 'followersCount', 'followingCount', 'id', 'isFollowing', 'name', 'username',
+      'avatarUrl', 'bio', 'createdAt', 'followersCount', 'followingCount', 'id', 'isFollowing', 'name', 'username',
     ]);
   });
 
@@ -82,13 +83,52 @@ describe('UsersService.getPublicProfile isFollowing', () => {
   });
 });
 
+describe('UsersService avatar', () => {
+  const file = { buffer: Buffer.alloc(4), size: 4 };
+  const name = `${'d'.repeat(32)}.png`;
+  const old = `${'e'.repeat(32)}.png`;
+  const setup = () => {
+    const media = { save: vi.fn().mockResolvedValue(name), remove: vi.fn().mockResolvedValue(undefined) };
+    const findUniqueOrThrow = vi.fn().mockResolvedValue({ avatarFile: old });
+    const update = vi.fn().mockResolvedValue({ ...row, avatarFile: name });
+    const prisma = { user: { findUniqueOrThrow, update } } as unknown as PrismaService;
+    return { service: new UsersService(prisma, media as unknown as MediaService), media, update };
+  };
+
+  it('setAvatar updates the row first, then removes the old file', async () => {
+    const { service, media, update } = setup();
+    const result = await service.setAvatar(1, file);
+    expect(update).toHaveBeenCalledWith({ where: { id: 1 }, data: { avatarFile: name } });
+    expect(media.remove).toHaveBeenCalledWith(old);
+    expect(media.remove).not.toHaveBeenCalledWith(name);
+    expect(result.avatarUrl).toBe(`/media/${name}`);
+  });
+
+  it('setAvatar removes the new file and keeps the old one when the update fails', async () => {
+    const { service, media, update } = setup();
+    update.mockRejectedValue(new Error('db down'));
+    await expect(service.setAvatar(1, file)).rejects.toThrow('db down');
+    expect(media.remove).toHaveBeenCalledTimes(1);
+    expect(media.remove).toHaveBeenCalledWith(name);
+  });
+
+  it('removeAvatar clears the column and removes the old file', async () => {
+    const { service, media, update } = setup();
+    update.mockResolvedValue({ ...row, avatarFile: null });
+    const result = await service.removeAvatar(1);
+    expect(update).toHaveBeenCalledWith({ where: { id: 1 }, data: { avatarFile: null } });
+    expect(media.remove).toHaveBeenCalledWith(old);
+    expect(result.avatarUrl).toBeNull();
+  });
+});
+
 describe('UsersService.updateProfile', () => {
   it('updates only the given user with only the provided fields and returns the user body', async () => {
     const { service, update } = build();
     const result = await service.updateProfile(1, { name: 'New' });
     expect(update).toHaveBeenCalledWith({ where: { id: 1 }, data: { name: 'New' } });
     expect(result).toEqual({
-      id: 1, email: 'a@b.com', username: 'Alice', name: 'New', bio: 'hi', createdAt,
+      id: 1, email: 'a@b.com', username: 'Alice', name: 'New', bio: 'hi', avatarUrl: null, createdAt,
     });
   });
 
@@ -104,7 +144,7 @@ describe('UsersService.updateProfile', () => {
     expect(update).not.toHaveBeenCalled();
     expect(findUniqueOrThrow).toHaveBeenCalledWith({ where: { id: 1 } });
     expect(result).toEqual({
-      id: 1, email: 'a@b.com', username: 'Alice', name: 'Alice', bio: 'hi', createdAt,
+      id: 1, email: 'a@b.com', username: 'Alice', name: 'Alice', bio: 'hi', avatarUrl: null, createdAt,
     });
   });
 });

@@ -39,6 +39,24 @@ describe('User and Session models', () => {
     await prisma.user.deleteMany();
   });
 
+  it('has nullable TEXT image columns Tweet.imageFile and User.avatarFile, applied by the migrations', async () => {
+    const info = (table: string) =>
+      prisma.$queryRawUnsafe<{ name: string; type: string; notnull: number | bigint }[]>(
+        `PRAGMA table_info("${table}")`,
+      );
+    const image = (await info('Tweet')).find((c) => c.name === 'imageFile');
+    const avatar = (await info('User')).find((c) => c.name === 'avatarFile');
+    expect(image).toMatchObject({ type: 'TEXT' });
+    expect(Number(image?.notnull)).toBe(0);
+    expect(avatar).toMatchObject({ type: 'TEXT' });
+    expect(Number(avatar?.notnull)).toBe(0);
+
+    const user = await prisma.user.create({ data: userData() });
+    expect(user.avatarFile).toBeNull();
+    const tweet = await prisma.tweet.create({ data: { authorId: user.id, content: 'x' } });
+    expect(tweet.imageFile).toBeNull();
+  });
+
   it('stores a user with an empty bio by default', async () => {
     const user = await prisma.user.create({ data: userData() });
 

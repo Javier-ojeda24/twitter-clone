@@ -4,7 +4,7 @@ import { createTestApp, TestApp } from '../helpers/test-app.js';
 
 const alice = { email: 'alice@example.com', username: 'Alice_01', name: 'Alice', password: 'correct-horse' };
 const bob = { email: 'bob@example.com', username: 'Bob_02', name: 'Bob', password: 'battery-staple' };
-const ITEM_KEYS = ['bio', 'followedAt', 'id', 'name', 'username'];
+const ITEM_KEYS = ['avatarUrl', 'bio', 'followedAt', 'id', 'name', 'username'];
 const PAGE_KEYS = ['items', 'nextCursor'];
 const NOT_FOUND = { message: 'User not found' };
 const SELF = { message: 'You cannot follow yourself' };
@@ -226,6 +226,7 @@ describe('follows endpoints (e2e)', () => {
         username: 'u1',
         name: 'Name u1',
         bio: 'bio 1',
+        avatarUrl: null,
         followedAt: at(1).toISOString(),
       });
       const text = res.text.toLowerCase();

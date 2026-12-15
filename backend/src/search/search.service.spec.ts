@@ -24,13 +24,13 @@ describe('SearchService.searchUsers', () => {
     await expect(ctx.service.searchUsers({ q: 'zzz' })).resolves.toEqual({ items: [] });
   });
 
-  it('maps rows to exactly {id,username,name,bio}, dropping every other column', async () => {
+  it('maps rows to exactly {id,username,name,bio,avatarUrl}, dropping every other column', async () => {
     const svc = build([
-      { id: 3, username: 'Ann', name: 'Ann A', bio: 'hi', email: 'a@b.c', passwordHash: 'h', usernameKey: 'ann' },
+      { id: 3, username: 'Ann', name: 'Ann A', bio: 'hi', avatarFile: null, email: 'a@b.c', passwordHash: 'h', usernameKey: 'ann' },
     ]);
     const res = await svc.service.searchUsers({ q: 'ann' });
-    expect(res).toEqual({ items: [{ id: 3, username: 'Ann', name: 'Ann A', bio: 'hi' }] });
-    expect(Object.keys(res.items[0]!).sort()).toEqual(['bio', 'id', 'name', 'username']);
+    expect(res).toEqual({ items: [{ id: 3, username: 'Ann', name: 'Ann A', bio: 'hi', avatarUrl: null }] });
+    expect(Object.keys(res.items[0]!).sort()).toEqual(['avatarUrl', 'bio', 'id', 'name', 'username']);
   });
 
   it('binds user input as parameters (never inlined in the SQL text)', async () => {
