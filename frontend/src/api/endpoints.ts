@@ -2,7 +2,16 @@ import { request } from './client'
 
 export type User = { id: number; email?: string; username: string; name: string; bio: string | null; createdAt: string }
 export type Profile = Omit<User, 'email'> & { followersCount?: number; followingCount?: number; isFollowing?: boolean }
-export type Tweet = { id: number; content: string; createdAt: string; author: { id: number; username: string; name: string } }
+export type Tweet = {
+  id: number
+  content: string
+  createdAt: string
+  author: { id: number; username: string; name: string }
+  likesCount: number
+  likedByMe: boolean
+}
+export type TimelinePage = { items: Tweet[]; nextCursor: string | null }
+export type UserHit = { id: number; username: string; name: string; bio: string | null }
 export type FollowPage = { items: { id: number; username: string }[]; nextCursor: string | null }
 
 export const api = {
@@ -23,4 +32,9 @@ export const api = {
     ),
   createTweet: (content: string) => request<Tweet>('POST', '/tweets', { body: { content } }),
   deleteTweet: (id: number) => request('DELETE', `/tweets/${id}`),
+  timeline: (cursor?: string | null) =>
+    request<TimelinePage>('GET', `/timeline${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`),
+  likeTweet: (id: number) => request('POST', `/tweets/${id}/like`),
+  unlikeTweet: (id: number) => request('DELETE', `/tweets/${id}/like`),
+  searchUsers: (q: string) => request<{ items: UserHit[] }>('GET', `/search/users?q=${encodeURIComponent(q)}`),
 }

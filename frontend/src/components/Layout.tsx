@@ -51,6 +51,10 @@ function BottomBar({ username }: { username: string }) {
         <Icon name="home" />
         Home
       </NavLink>
+      <NavLink to="/search" className={tabLink}>
+        <Icon name="search" />
+        Search
+      </NavLink>
       <NavLink to={`/u/${username}`} className={tabLink}>
         <Icon name="user" />
         Profile
@@ -76,6 +80,10 @@ function LeftRail({ username }: { username: string }) {
           <NavLink to="/" end className={railLink}>
             <Icon name="home" className="size-7" />
             <span className="sr-only lg:not-sr-only">Home</span>
+          </NavLink>
+          <NavLink to="/search" className={railLink}>
+            <Icon name="search" className="size-7" />
+            <span className="sr-only lg:not-sr-only">Search</span>
           </NavLink>
           <NavLink to={`/u/${username}`} className={railLink}>
             <Icon name="user" className="size-7" />

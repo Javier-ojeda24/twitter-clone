@@ -1,14 +1,14 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
-import { alice, mockApi, type Handler } from './test/api'
+import { alice, emptyTimeline, mockApi, type Handler } from './test/api'
 import { renderApp } from './test/renderApp'
 
 const me = { status: 200, body: alice }
 let nextId = 1
 const created = (content: string) => ({
   status: 201,
-  body: { id: nextId++, content, createdAt: '2025-02-01T12:00:00.000Z', author: { id: 1, username: 'alice', name: 'Alice Doe' } },
+  body: { id: nextId++, content, createdAt: '2025-02-01T12:00:00.000Z', author: { id: 1, username: 'alice', name: 'Alice Doe' }, likesCount: 0, likedByMe: false },
 })
 const okPost: Handler = ({ body }) => created(body.content)
 
@@ -66,13 +66,13 @@ describe('compose tweet', () => {
   })
 
   it('POSTs {content}, clears the box and lists the tweet', async () => {
-    const api = mockApi({ 'GET /auth/me': me, 'POST /tweets': okPost })
+    const api = mockApi({ 'GET /auth/me': me, 'GET /timeline': emptyTimeline, 'POST /tweets': okPost })
     renderApp('/')
     const box = await compose()
     await userEvent.type(box, 'my first tweet')
     await userEvent.click(screen.getByRole('button', { name: 'Post' }))
 
-    const list = await screen.findByRole('list', { name: 'Your tweets this session' })
+    const list = await screen.findByRole('list', { name: 'Timeline' })
     expect(within(list).getByText('my first tweet')).toBeInTheDocument()
     expect(box).toHaveValue('')
     const [call] = api.of('POST', '/tweets')
@@ -83,6 +83,7 @@ describe('compose tweet', () => {
   it('shows server errors and keeps the text', async () => {
     mockApi({
       'GET /auth/me': me,
+      'GET /timeline': emptyTimeline,
       'POST /tweets': { status: 400, body: { message: ['content must be shorter'] } },
     })
     renderApp('/')
@@ -96,13 +97,13 @@ describe('compose tweet', () => {
 
 describe('tweet rendering and deletion', () => {
   it('renders <script> and HTML as plain text, never as markup', async () => {
-    mockApi({ 'GET /auth/me': me, 'POST /tweets': okPost })
+    mockApi({ 'GET /auth/me': me, 'GET /timeline': emptyTimeline, 'POST /tweets': okPost })
     renderApp('/')
     const evil = '<script>window.__xss = 1</script><img src=x onerror="window.__xss=2"><b>bold</b>'
     await pasteInto(await compose(), evil)
     await userEvent.click(screen.getByRole('button', { name: 'Post' }))
 
-    const list = await screen.findByRole('list', { name: 'Your tweets this session' })
+    const list = await screen.findByRole('list', { name: 'Timeline' })
     expect(within(list).getByText(evil)).toBeInTheDocument()
     expect(list.querySelector('script, img, b')).toBeNull()
     expect((window as unknown as { __xss?: number }).__xss).toBeUndefined()
@@ -111,6 +112,7 @@ describe('tweet rendering and deletion', () => {
   it('deletes a tweet with DELETE /tweets/:id and removes it from the list', async () => {
     const api = mockApi({
       'GET /auth/me': me,
+      'GET /timeline': emptyTimeline,
       'POST /tweets': () => ({ ...created('bye') , body: { ...created('bye').body, id: 42 } }),
       'DELETE /tweets/42': { status: 204 },
     })
@@ -119,7 +121,7 @@ describe('tweet rendering and deletion', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Post' }))
     await userEvent.click(await screen.findByRole('button', { name: 'Delete tweet' }))
 
-    await screen.findByText('No tweets posted in this session yet.')
+    await screen.findByText('Follow people to see their tweets here.')
     expect(screen.queryByText('bye')).toBeNull()
     const [call] = api.of('DELETE', '/tweets/42')
     expect(call.init.credentials).toBe('same-origin')
@@ -128,6 +130,7 @@ describe('tweet rendering and deletion', () => {
   it('keeps the tweet and shows the server error when delete fails', async () => {
     mockApi({
       'GET /auth/me': me,
+      'GET /timeline': emptyTimeline,
       'POST /tweets': () => ({ ...created('stay'), body: { ...created('stay').body, id: 7 } }),
       'DELETE /tweets/7': { status: 403, body: { message: 'You can only delete your own tweets' } },
     })

@@ -1,4 +1,4 @@
-import { expect, type APIRequestContext, type Page, type TestInfo } from '@playwright/test'
+import { expect, type APIRequestContext, type Page, type PlaywrightWorkerArgs, type TestInfo } from '@playwright/test'
 
 export type TestUser = { email: string; username: string; name: string; password: string }
 
@@ -42,4 +42,24 @@ export async function logOut(page: Page): Promise<void> {
   } else {
     await page.getByRole('button', { name: 'Log out' }).click()
   }
+}
+
+/** Register + log in a user through the API in its own request context (own cookie jar): lets a test act as ANOTHER user. */
+export async function apiSession(playwright: PlaywrightWorkerArgs['playwright'], baseURL: string, user: TestUser): Promise<APIRequestContext> {
+  const ctx = await playwright.request.newContext({ baseURL })
+  await registerViaApi(ctx, user)
+  const res = await ctx.post('/api/auth/login', { data: { identifier: user.username, password: user.password } })
+  expect(res.status(), await res.text()).toBe(200)
+  return ctx
+}
+
+export async function tweetViaApi(ctx: APIRequestContext, content: string): Promise<number> {
+  const res = await ctx.post('/api/tweets', { data: { content } })
+  expect(res.status(), await res.text()).toBe(201)
+  return (await res.json()).id as number
+}
+
+export async function followViaApi(ctx: APIRequestContext, username: string): Promise<void> {
+  const res = await ctx.post(`/api/users/${username}/follow`)
+  expect(res.status(), await res.text()).toBe(204)
 }

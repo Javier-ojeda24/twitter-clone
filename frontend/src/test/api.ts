@@ -9,6 +9,9 @@ export const alice = {
   createdAt: '2025-01-15T10:00:00.000Z',
 }
 
+/** Home loads GET /timeline: an empty first page for tests that are not about the timeline. */
+export const emptyTimeline = { status: 200, body: { items: [], nextCursor: null } }
+
 export type Reply = { status: number; body?: unknown }
 export type Handler = Reply | ((req: { body: any; url: string }) => Reply | Promise<Reply>)
 

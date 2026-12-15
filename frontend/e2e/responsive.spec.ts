@@ -32,7 +32,7 @@ for (const route of ['home', 'profile'] as const) {
           // long unbroken text must wrap instead of overflowing
           await page.getByRole('textbox', { name: 'Tweet text' }).fill('x'.repeat(200))
           await page.getByRole('button', { name: 'Post' }).click()
-          await expect(page.getByRole('list', { name: 'Your tweets this session' }).getByRole('listitem')).toHaveCount(1)
+          await expect(page.getByRole('list', { name: 'Timeline' }).getByRole('listitem')).toHaveCount(1)
         }
 
         await expectNoHorizontalOverflow(page)
