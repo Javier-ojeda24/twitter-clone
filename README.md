@@ -36,6 +36,11 @@ _TODO_
 
 _TODO (a `.env.example` file is provided)._
 
+- `WS_ALLOWED_ORIGINS` (backend, optional): comma-separated browser origins allowed to open the real-time WebSocket
+  (`/ws` on the backend, exposed as `/api/ws` by nginx and the Vite dev server), for example `https://app.example.com`.
+  When unset, the `Origin` header must match the request host (`X-Forwarded-Host`, then `Host`). Connections without an
+  `Origin` header (non-browser clients) are accepted. The session cookie is always required.
+
 ### Sample credentials
 
 _TODO (defined by the seed)._
