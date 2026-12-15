@@ -6,7 +6,6 @@ import { Avatar } from '../components/Avatar'
 import { Icon } from '../components/Icon'
 import { PageHeader } from '../components/PageHeader'
 import { Button, ErrorMessage, Field, inputClass, Skeleton } from '../components/ui'
-import { useIsFollowing } from '../lib/useIsFollowing'
 import { BIO_MAX, codePointLength } from '../lib/validation'
 
 type Loaded = { username: string; status: 'ready' | 'notfound' | 'error'; profile?: Profile; error?: string }
@@ -33,10 +32,12 @@ export function ProfilePage() {
     }
   }, [username])
 
-  const onProfile = useCallback((next: ProfileUpdate) => {
-    setLoaded((prev) =>
-      prev?.profile ? { ...prev, profile: typeof next === 'function' ? next(prev.profile) : next } : prev,
-    )
+  // `target` is the profile the update was computed for: a late answer is dropped if another profile is loaded now.
+  const onProfile = useCallback((target: string, next: ProfileUpdate) => {
+    setLoaded((prev) => {
+      if (!prev?.profile || prev.profile.username.toLowerCase() !== target.toLowerCase()) return prev
+      return { ...prev, profile: typeof next === 'function' ? next(prev.profile) : next }
+    })
   }, [])
 
   const current = loaded?.username === username ? loaded : null
@@ -65,7 +66,7 @@ export function ProfilePage() {
 
   // `own` comes from the loaded profile, not from the URL, so it can never disagree with what is on screen.
   const own = user?.username.toLowerCase() === current.profile.username.toLowerCase()
-  return page(current.profile.name, <ProfileView profile={current.profile} own={own} viewer={user?.username ?? ''} onProfile={onProfile} />)
+  return page(current.profile.name, <ProfileView profile={current.profile} own={own} onProfile={onProfile} />)
 }
 
 function ProfileSkeleton() {
@@ -83,7 +84,7 @@ function ProfileSkeleton() {
   )
 }
 
-function ProfileView({ profile, own, viewer, onProfile }: { profile: Profile; own: boolean; viewer: string; onProfile: (p: ProfileUpdate) => void }) {
+function ProfileView({ profile, own, onProfile }: { profile: Profile; own: boolean; onProfile: (target: string, p: ProfileUpdate) => void }) {
   const { setUser } = useAuth()
   const [editing, setEditing] = useState(false)
   const joined = new Date(profile.createdAt).toLocaleDateString(undefined, { year: 'numeric', month: 'long' })
@@ -102,7 +103,7 @@ function ProfileView({ profile, own, viewer, onProfile }: { profile: Profile; ow
               </Button>
             )
           ) : (
-            <FollowButton key={profile.username} target={profile.username} viewer={viewer} onProfile={onProfile} />
+            <FollowButton key={profile.username} target={profile.username} isFollowing={profile.isFollowing === true} onProfile={onProfile} />
           )}
         </div>
       </div>
@@ -115,7 +116,7 @@ function ProfileView({ profile, own, viewer, onProfile }: { profile: Profile; ow
           profile={profile}
           onCancel={() => setEditing(false)}
           onSaved={(u) => {
-            onProfile({ ...profile, name: u.name, bio: u.bio })
+            onProfile(profile.username, { ...profile, name: u.name, bio: u.bio })
             setUser(u)
             setEditing(false)
           }}
@@ -188,16 +189,15 @@ function EditForm({ profile, onCancel, onSaved }: { profile: Profile; onCancel: 
   )
 }
 
-function FollowButton({ target, viewer, onProfile }: { target: string; viewer: string; onProfile: (p: ProfileUpdate) => void }) {
-  const check = useIsFollowing(viewer, target)
-  const [local, setLocal] = useState<boolean | null>(null) // set by a successful follow/unfollow
+function FollowButton({ target, isFollowing, onProfile }: { target: string; isFollowing: boolean; onProfile: (target: string, p: ProfileUpdate) => void }) {
+  const [local, setLocal] = useState<boolean | null>(null) // optimistic value while a follow/unfollow is in flight
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  const following = local ?? (check.state === 'known' ? check.following : null)
+  const following = local ?? isFollowing
 
   async function toggle() {
-    const was = following === true
+    const was = following
     setBusy(true)
     setError('')
     setNotice('')
@@ -205,42 +205,32 @@ function FollowButton({ target, viewer, onProfile }: { target: string; viewer: s
     try {
       await (was ? api.unfollow(target) : api.follow(target))
     } catch (err) {
-      setLocal(was) // the action itself failed: roll back
+      setLocal(null) // the action itself failed: roll back to the profile's flag
       setError((err as Error).message)
       setBusy(false)
       return
     }
     // From here on the action took effect (204): never roll back, whatever the refresh does.
     try {
-      onProfile(await api.profile(target)) // real counts from the server
+      onProfile(target, await api.profile(target)) // real counts and isFollowing from the server
     } catch {
       const delta = was ? -1 : 1
-      onProfile((p) => ({
+      onProfile(target, (p) => ({
         ...p,
+        isFollowing: !was,
         followersCount: p.followersCount === undefined ? undefined : Math.max(0, p.followersCount + delta),
       }))
       setNotice('Saved, but the counts may be out of date.')
     }
+    setLocal(null) // the profile now carries the new flag
     setBusy(false)
   }
 
-  let label = 'Follow'
-  if (following === null) label = check.state === 'unknown' ? 'Follow status unknown' : 'Checking…'
-  else if (following) label = 'Unfollow'
-
   return (
     <div className="flex max-w-56 flex-col items-end gap-2 sm:max-w-xs">
-      <Button variant={following ? 'secondary' : 'inverse'} disabled={busy || following === null} onClick={() => void toggle()}>
-        {label}
+      <Button variant={following ? 'secondary' : 'inverse'} disabled={busy} onClick={() => void toggle()}>
+        {following ? 'Unfollow' : 'Follow'}
       </Button>
-      {following === null && check.state === 'unknown' && (
-        <>
-          <ErrorMessage>{`Could not check whether you follow @${target}.`}</ErrorMessage>
-          <Button variant="secondary" onClick={check.retry}>
-            Retry
-          </Button>
-        </>
-      )}
       <ErrorMessage>{error}</ErrorMessage>
       {notice && (
         <p role="status" className="text-sm text-muted">

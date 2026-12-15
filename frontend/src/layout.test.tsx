@@ -55,6 +55,23 @@ describe('app shell, desktop rail (>= 640)', () => {
     expect(trigger).toHaveFocus()
   })
 
+  it('returns focus to the menu trigger after activating the Theme item', async () => {
+    renderApp('/')
+    const trigger = await screen.findByRole('button', { name: /^Account menu/ })
+    await userEvent.click(trigger)
+    await userEvent.click(screen.getByRole('menuitem', { name: /^Theme:/ }))
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(trigger).toHaveFocus()
+  })
+
+  it('switches the shell with rem media queries that match the Tailwind sm breakpoint', async () => {
+    renderApp('/')
+    await screen.findByLabelText('Tweet text')
+    const queries = vi.mocked(window.matchMedia).mock.calls.map((c) => c[0])
+    expect(queries).toContain('(min-width: 40rem)')
+    expect(queries.some((q) => q.includes('px'))).toBe(false)
+  })
+
   it('logs out from the account menu', async () => {
     renderApp('/')
     await userEvent.click(await screen.findByRole('button', { name: /^Account menu/ }))
@@ -83,6 +100,23 @@ describe('app shell, mobile (< 640)', () => {
 })
 
 describe('page header', () => {
+  it('Back goes to Home, not out of the app, when the profile was opened directly', async () => {
+    vi.spyOn(window.history, 'length', 'get').mockReturnValue(5)
+    mockApi({ 'GET /auth/me': me, 'GET /users/alice': { status: 200, body: { ...alice, followersCount: 1, followingCount: 2 } } })
+    renderApp('/u/alice')
+    await userEvent.click(await screen.findByRole('button', { name: 'Back' }))
+    expect(await screen.findByLabelText('Tweet text')).toBeInTheDocument()
+    vi.restoreAllMocks()
+  })
+
+  it('Back returns to the previous page inside the app', async () => {
+    mockApi({ 'GET /auth/me': me, 'GET /users/alice': { status: 200, body: { ...alice, followersCount: 1, followingCount: 2 } } })
+    renderApp('/')
+    await userEvent.click(await screen.findByRole('link', { name: 'Profile' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Back' }))
+    expect(await screen.findByLabelText('Tweet text')).toBeInTheDocument()
+  })
+
   it('shows the profile name and a Back button on profile pages', async () => {
     mockApi({ 'GET /auth/me': me, 'GET /users/alice': { status: 200, body: { ...alice, followersCount: 1, followingCount: 2 } } })
     renderApp('/u/alice')

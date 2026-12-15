@@ -1,7 +1,37 @@
 import { describe, expect, it } from 'vitest'
 import { avatarColor, initialsOf } from './avatar'
+import { redirectTarget } from './redirect'
 import { formatAge } from './time'
 import { codePointLength, validateRegister } from './validation'
+
+describe('redirectTarget', () => {
+  it.each([
+    ['/'],
+    ['/u/bob'],
+    ['/u/bob?a=1#h'],
+    ['/%2F%2Fevil'],
+  ])('keeps the internal path %s', (from) => {
+    expect(redirectTarget({ from })).toBe(from)
+  })
+
+  it.each([
+    ['//evil.example'],
+    ['/\\evil.example'],
+    ['https://evil.example/x'],
+    ['javascript:alert(1)'],
+    ['u/bob'],
+    [''],
+    ['/\t/evil.example'],
+    ['/\n/evil.example'],
+    ['/ok\u0000'],
+  ])('falls back to / for %j', (from) => {
+    expect(redirectTarget({ from })).toBe('/')
+  })
+
+  it.each([[null], [undefined], [{}], [{ from: 42 }], [{ from: null }]])('falls back to / for state %j', (state) => {
+    expect(redirectTarget(state)).toBe('/')
+  })
+})
 
 describe('formatAge', () => {
   const now = Date.parse('2025-06-15T12:00:00Z')

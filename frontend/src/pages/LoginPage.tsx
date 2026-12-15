@@ -2,12 +2,14 @@ import { useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { useAuth } from '../auth/useAuth'
 import { AuthLayout } from '../components/Layout'
+import { redirectTarget } from '../lib/redirect'
 import { Button, ErrorMessage, Field, inputClass, Notice, PasswordInput } from '../components/ui'
 
 export function LoginPage() {
   const { login } = useAuth()
   const navigate = useNavigate()
-  const notice = (useLocation().state as { notice?: string } | null)?.notice
+  const state = useLocation().state
+  const notice = (state as { notice?: string } | null)?.notice
   const [identifier, setIdentifier] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
@@ -20,7 +22,7 @@ export function LoginPage() {
     setBusy(true)
     try {
       await login(identifier.trim(), password)
-      navigate('/', { replace: true })
+      navigate(redirectTarget(state), { replace: true })
     } catch (err) {
       setError((err as Error).message)
     } finally {

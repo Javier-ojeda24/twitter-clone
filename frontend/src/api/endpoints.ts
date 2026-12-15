@@ -1,7 +1,7 @@
 import { request } from './client'
 
 export type User = { id: number; email?: string; username: string; name: string; bio: string | null; createdAt: string }
-export type Profile = Omit<User, 'email'> & { followersCount?: number; followingCount?: number }
+export type Profile = Omit<User, 'email'> & { followersCount?: number; followingCount?: number; isFollowing?: boolean }
 export type Tweet = { id: number; content: string; createdAt: string; author: { id: number; username: string; name: string } }
 export type FollowPage = { items: { id: number; username: string }[]; nextCursor: string | null }
 

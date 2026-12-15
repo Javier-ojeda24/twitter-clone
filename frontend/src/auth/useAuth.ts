@@ -5,7 +5,9 @@ export type AuthState = {
   user: User | null
   loading: boolean
   login: (identifier: string, password: string) => Promise<void>
+  /** Never rejects: a failure keeps the user signed in and sets `logoutError`. */
   logout: () => Promise<void>
+  logoutError: string
   setUser: (user: User) => void
 }
 

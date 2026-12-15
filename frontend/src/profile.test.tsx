@@ -14,20 +14,12 @@ const bob = {
   followersCount: 3,
   followingCount: 5,
 }
-const emptyList = { status: 200, body: { items: [], nextCursor: null } }
 
 function follows(state: { following: boolean }): Record<string, Handler> {
   return {
-    'GET /users/alice/following': () => ({
-      status: 200,
-      body: {
-        items: state.following ? [{ id: 2, username: 'bob', name: 'Bob', bio: null, followedAt: 'x' }] : [],
-        nextCursor: null,
-      },
-    }),
     'GET /users/bob': () => ({
       status: 200,
-      body: { ...bob, followersCount: bob.followersCount + (state.following ? 1 : 0) },
+      body: { ...bob, isFollowing: state.following, followersCount: bob.followersCount + (state.following ? 1 : 0) },
     }),
     'POST /users/bob/follow': () => {
       state.following = true
@@ -42,7 +34,7 @@ function follows(state: { following: boolean }): Record<string, Handler> {
 
 describe('profile page', () => {
   it('renders another user with initials avatar, counts and date', async () => {
-    mockApi({ 'GET /auth/me': me, 'GET /users/bob': { status: 200, body: bob }, 'GET /users/alice/following': emptyList })
+    mockApi({ 'GET /auth/me': me, 'GET /users/bob': { status: 200, body: bob } })
     renderApp('/u/bob')
     expect(await screen.findByRole('heading', { name: 'Bob Builder' })).toBeInTheDocument()
     expect(screen.getByText('@bob')).toBeInTheDocument()
@@ -60,7 +52,6 @@ describe('profile page', () => {
     mockApi({
       'GET /auth/me': me,
       'GET /users/bob': { status: 200, body: { ...bob, followersCount: undefined, followingCount: undefined } },
-      'GET /users/alice/following': emptyList,
     })
     renderApp('/u/bob')
     await screen.findByRole('heading', { name: 'Bob Builder' })
@@ -152,26 +143,44 @@ describe('follow button', () => {
     await waitFor(() => expect(screen.getByText('3')).toBeInTheDocument())
   })
 
-  it('looks for the follow state through the following list of the viewer, following pages', async () => {
+  it('takes the follow state from profile.isFollowing without scanning /following', async () => {
     const api = mockApi({
       'GET /auth/me': me,
-      'GET /users/bob': { status: 200, body: bob },
-      'GET /users/alice/following': { status: 200, body: { items: [{ id: 9, username: 'zed' }], nextCursor: 'c1' } },
-      'GET /users/alice/following?limit=50&cursor=c1': {
-        status: 200,
-        body: { items: [{ id: 2, username: 'Bob' }], nextCursor: null },
-      },
+      'GET /users/bob': { status: 200, body: { ...bob, isFollowing: true } },
     })
     renderApp('/u/bob')
     expect(await screen.findByRole('button', { name: 'Unfollow' })).toBeInTheDocument()
-    expect(api.calls.map((c) => c.path)).toContain('/users/alice/following?limit=50&cursor=c1')
+    expect(api.calls.filter((c) => c.path.includes('/following'))).toHaveLength(0)
+  })
+
+  it('does not let a late follow refresh overwrite the profile the user navigated to', async () => {
+    let release: (r: { status: number; body: unknown }) => void = () => {}
+    let bobCalls = 0
+    mockApi({
+      'GET /auth/me': me,
+      'GET /users/alice': { status: 200, body: { ...alice, email: undefined, followersCount: 0, followingCount: 0, isFollowing: false } },
+      'GET /users/bob': () =>
+        ++bobCalls === 1
+          ? { status: 200, body: { ...bob, isFollowing: false } }
+          : new Promise((resolve) => (release = resolve)),
+      'POST /users/bob/follow': { status: 204 },
+    })
+    renderApp('/u/bob')
+    await userEvent.click(await screen.findByRole('button', { name: 'Follow' }))
+    await waitFor(() => expect(bobCalls).toBe(2)) // refresh in flight
+    await userEvent.click(screen.getByRole('link', { name: 'Profile' }))
+    expect(await screen.findByRole('heading', { name: 'Alice Doe' })).toBeInTheDocument()
+
+    release({ status: 200, body: { ...bob, isFollowing: true, followersCount: 4 } })
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.getByRole('heading', { name: 'Alice Doe' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Bob Builder' })).toBeNull()
   })
 
   it('rolls back and shows the server error when the request fails', async () => {
     mockApi({
       'GET /auth/me': me,
       'GET /users/bob': { status: 200, body: bob },
-      'GET /users/alice/following': emptyList,
       'POST /users/bob/follow': { status: 404, body: { message: 'User not found' } },
     })
     renderApp('/u/bob')
@@ -185,7 +194,6 @@ describe('follow button', () => {
     const api = mockApi({
       'GET /auth/me': me,
       'GET /users/bob': () => (++profileCalls === 1 ? { status: 200, body: bob } : { status: 500, body: { message: 'boom' } }),
-      'GET /users/alice/following': emptyList,
       'POST /users/bob/follow': { status: 204 },
     })
     renderApp('/u/bob')
@@ -202,8 +210,8 @@ describe('follow button', () => {
     let profileCalls = 0
     mockApi({
       'GET /auth/me': me,
-      'GET /users/bob': () => (++profileCalls === 1 ? { status: 200, body: bob } : { status: 500, body: { message: 'boom' } }),
-      'GET /users/alice/following': { status: 200, body: { items: [{ id: 2, username: 'bob' }], nextCursor: null } },
+      'GET /users/bob': () =>
+        ++profileCalls === 1 ? { status: 200, body: { ...bob, isFollowing: true } } : { status: 500, body: { message: 'boom' } },
       'DELETE /users/bob/follow': { status: 204 },
     })
     renderApp('/u/bob')
@@ -213,21 +221,4 @@ describe('follow button', () => {
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
-  it('does not show Follow as if known when the following list cannot be read; Retry recovers', async () => {
-    let scans = 0
-    mockApi({
-      'GET /auth/me': me,
-      'GET /users/bob': { status: 200, body: bob },
-      'GET /users/alice/following': () =>
-        ++scans === 1 ? { status: 500, body: { message: 'boom' } } : { status: 200, body: { items: [{ id: 2, username: 'bob' }], nextCursor: null } },
-    })
-    renderApp('/u/bob')
-    expect(await screen.findByRole('button', { name: /status unknown/i })).toBeDisabled()
-    expect(screen.queryByRole('button', { name: 'Follow' })).toBeNull()
-    expect(screen.getByRole('heading', { name: 'Bob Builder' })).toBeInTheDocument() // no logout/redirect for a non-401 failure
-    expect(screen.getByText(/could not check/i)).toBeInTheDocument()
-
-    await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
-    expect(await screen.findByRole('button', { name: 'Unfollow' })).toBeInTheDocument()
-  })
 })

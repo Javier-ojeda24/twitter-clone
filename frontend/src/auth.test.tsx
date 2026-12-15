@@ -1,6 +1,8 @@
-import { screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
+import App from './App'
 import { alice, mockApi } from './test/api'
 import { renderApp } from './test/renderApp'
 
@@ -105,6 +107,59 @@ describe('logout', () => {
     expect(await screen.findByRole('heading', { name: 'Log in' })).toBeInTheDocument()
     expect(api.of('POST', '/auth/logout')).toHaveLength(1)
     await waitFor(() => expect(api.of('POST', '/auth/logout')[0].init.credentials).toBe('same-origin'))
+  })
+})
+
+describe('logout failure', () => {
+  it('keeps the user signed in and shows an error when POST /auth/logout fails (no unhandled rejection)', async () => {
+    const api = mockApi({
+      'GET /auth/me': { status: 200, body: alice },
+      'POST /auth/logout': { status: 500, body: { message: 'boom' } },
+    })
+    renderApp('/')
+    await userEvent.click(await screen.findByRole('button', { name: 'Log out' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not log out. Please try again.')
+    expect(api.of('POST', '/auth/logout')).toHaveLength(1)
+    expect(screen.getByLabelText('Tweet text')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Log in' })).toBeNull()
+  })
+})
+
+describe('login redirect', () => {
+  const bob = { id: 2, username: 'bob', name: 'Bob Builder', bio: null, createdAt: '2024-06-01T00:00:00.000Z', followersCount: 0, followingCount: 0, isFollowing: false }
+  function handlers() {
+    let signedIn = false
+    return {
+      'GET /auth/me': () => (signedIn ? { status: 200, body: alice } : unauth),
+      'POST /auth/login': () => {
+        signedIn = true
+        return { status: 200, body: alice }
+      },
+      'GET /users/bob': { status: 200, body: bob },
+    }
+  }
+  async function logIn() {
+    await userEvent.type(await screen.findByLabelText('Email or username'), 'alice')
+    await userEvent.type(screen.getByLabelText('Password'), 'password1')
+    await userEvent.click(screen.getByRole('button', { name: 'Log in' }))
+  }
+
+  it('returns to the protected page the user came from after logging in', async () => {
+    mockApi(handlers())
+    renderApp('/u/bob')
+    await logIn()
+    expect(await screen.findByRole('heading', { name: 'Bob Builder' })).toBeInTheDocument()
+  })
+
+  it.each(['//evil.example', 'https://evil.example/x', 'u/bob'])('ignores the non-internal redirect %s and goes home', async (from) => {
+    mockApi(handlers())
+    render(
+      <MemoryRouter initialEntries={[{ pathname: '/login', state: { from } }]}>
+        <App />
+      </MemoryRouter>,
+    )
+    await logIn()
+    expect(await screen.findByLabelText('Tweet text')).toBeInTheDocument()
   })
 })
 

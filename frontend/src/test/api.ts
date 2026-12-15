@@ -10,7 +10,7 @@ export const alice = {
 }
 
 export type Reply = { status: number; body?: unknown }
-export type Handler = Reply | ((req: { body: any; url: string }) => Reply)
+export type Handler = Reply | ((req: { body: any; url: string }) => Reply | Promise<Reply>)
 
 /** Mocks global fetch (the network boundary). Keys are "METHOD /path" without the /api prefix. */
 export function mockApi(routes: Record<string, Handler>) {
@@ -23,7 +23,7 @@ export function mockApi(routes: Record<string, Handler>) {
     calls.push({ method, path, init, body })
     const handler = routes[`${method} ${path}`] ?? routes[`${method} ${path.split('?')[0]}`]
     if (!handler) return new Response(JSON.stringify({ message: 'unmocked ' + method + ' ' + url }), { status: 599 })
-    const reply = typeof handler === 'function' ? handler({ body, url }) : handler
+    const reply = typeof handler === 'function' ? await handler({ body, url }) : handler
     const noBody = reply.status === 204 || reply.body === undefined
     return new Response(noBody ? null : JSON.stringify(reply.body), {
       status: reply.status,

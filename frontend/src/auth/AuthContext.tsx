@@ -6,6 +6,7 @@ import { AuthContext } from './useAuth'
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUserState] = useState<User | null>(null)
   const [loading, setLoading] = useState(true)
+  const [logoutError, setLogoutError] = useState('')
 
   useEffect(() => {
     let active = true
@@ -27,13 +28,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const logout = useCallback(async () => {
+    setLogoutError('')
     try {
       await api.logout()
-    } finally {
-      setUserState(null)
+    } catch {
+      // The HttpOnly cookie may still be valid: stay signed in instead of pretending to be logged out.
+      setLogoutError('Could not log out. Please try again.')
+      return
     }
+    setUserState(null)
   }, [])
 
-  const value = useMemo(() => ({ user, loading, login, logout, setUser: setUserState }), [user, loading, login, logout])
+  const value = useMemo(() => ({ user, loading, login, logout, logoutError, setUser: setUserState }), [user, loading, login, logout, logoutError])
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }
