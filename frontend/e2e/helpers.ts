@@ -33,8 +33,19 @@ export async function loginViaApi(page: Page, user: TestUser): Promise<void> {
   expect(res.status(), await res.text()).toBe(200)
 }
 
-/** Log out through whichever control the layout shows: bottom-bar button (< 640) or the rail account menu (>= 640). */
-export async function logOut(page: Page): Promise<void> {
+/** The confirmation dialog (S27) called `name`, and its buttons. */
+export const confirmation = (page: Page, name: string) => page.getByRole('alertdialog', { name })
+
+/** Click `button` in the confirmation dialog called `name`. */
+export async function confirm(page: Page, name: string, button: string): Promise<void> {
+  await confirmation(page, name).getByRole('button', { name: button }).click()
+}
+
+/** Confirm the "Delete tweet?" dialog that a delete control just opened. */
+export const confirmDelete = (page: Page) => confirm(page, 'Delete tweet?', 'Delete')
+
+/** Open the logout control (bottom-bar button < 640, rail account menu >= 640) and stop at the confirmation dialog. */
+export async function openLogOut(page: Page): Promise<void> {
   const menu = page.getByRole('button', { name: /^Account menu/ })
   if (await menu.isVisible()) {
     await menu.click()
@@ -42,6 +53,13 @@ export async function logOut(page: Page): Promise<void> {
   } else {
     await page.getByRole('button', { name: 'Log out' }).click()
   }
+  await expect(confirmation(page, 'Log out?')).toBeVisible()
+}
+
+/** Log out through whichever control the layout shows and confirm the dialog (S27). */
+export async function logOut(page: Page): Promise<void> {
+  await openLogOut(page)
+  await confirm(page, 'Log out?', 'Log out')
 }
 
 /** Register + log in a user through the API in its own request context (own cookie jar): lets a test act as ANOTHER user. */

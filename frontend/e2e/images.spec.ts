@@ -1,6 +1,6 @@
 import { expect, test, type Page, type Request } from '@playwright/test'
 import { crc32, deflateSync } from 'node:zlib'
-import { apiSession, followViaApi, signIn, uniqueUser } from './helpers'
+import { apiSession, confirm, confirmDelete, followViaApi, signIn, uniqueUser } from './helpers'
 
 // S24 image uploads against the REAL backend (no mocks). Covers S24 (a) multipart tweet, (b) avatar PUT/DELETE, (c) imageUrl/avatarUrl
 // fields, (d) /media serving (200, content type), (e) content-based validation (415) + client pre-validation, (f) file deleted with
@@ -175,7 +175,14 @@ test.describe('image uploads (real backend)', () => {
     await expect(page.getByRole('img', { name: `Avatar of ${user.username}` }).locator('img')).toBeVisible()
 
     // Remove photo restores the initials everywhere
+    // Cancel keeps the photo (S27)
     await page.getByRole('button', { name: 'Remove photo' }).click()
+    await expect(page.getByRole('alertdialog', { name: 'Remove photo?' })).toContainText('Your profile will go back to showing your initials.')
+    await page.getByRole('alertdialog', { name: 'Remove photo?' }).getByRole('button', { name: 'Cancel' }).click()
+    await expect(page.getByRole('alertdialog')).toHaveCount(0)
+    await expect(page.getByRole('img', { name: `Avatar of ${user.username}` }).locator('img')).toBeVisible()
+    await page.getByRole('button', { name: 'Remove photo' }).click()
+    await confirm(page, 'Remove photo?', 'Remove')
     await expect(page.getByRole('img', { name: `Avatar of ${user.username}` })).toHaveText('AL')
     await expect(page.getByRole('button', { name: 'Remove photo' })).toHaveCount(0)
     await expect(page.getByRole('button', { name: /^Account menu/ }).locator('img')).toHaveCount(0)
@@ -219,6 +226,7 @@ test.describe('image uploads (real backend)', () => {
     expect((await page.request.get(src!)).status()).toBe(200)
 
     await item.getByRole('button', { name: 'Delete tweet' }).click()
+    await confirmDelete(page)
     await expect(page.getByText(text)).toHaveCount(0)
     await expect.poll(async () => (await page.request.get(src!)).status()).toBe(404)
     await page.reload()

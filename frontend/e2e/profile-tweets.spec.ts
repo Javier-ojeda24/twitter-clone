@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { apiSession, signIn, tweetViaApi, uniqueUser } from './helpers'
+import { apiSession, confirmDelete, signIn, tweetViaApi, uniqueUser } from './helpers'
 
 // S26: the profile lists the user's tweets (GET /users/:username/tweets), against the real backend.
 
@@ -107,6 +107,7 @@ test.describe('profile tweet list', () => {
     const items = tweetList(page, user.username).getByRole('listitem')
     await expect(items).toHaveCount(2)
     await items.filter({ hasText: 'delete me' }).getByRole('button', { name: 'Delete tweet' }).click()
+    await confirmDelete(page)
     await expect(items).toHaveCount(1)
     await expect(page.getByText('delete me')).toHaveCount(0)
     await page.reload()

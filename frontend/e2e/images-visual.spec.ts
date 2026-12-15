@@ -130,6 +130,7 @@ for (const scheme of THEMES) {
         await noOverflow(page)
         await page.screenshot({ path: `test-results/shots/img-profile-photo-${scheme}-${width}.png` })
         await page.getByRole('button', { name: 'Remove photo' }).click()
+        await page.getByRole('alertdialog', { name: 'Remove photo?' }).getByRole('button', { name: 'Remove' }).click()
         await expect(page.getByRole('button', { name: 'Remove photo' })).toHaveCount(0)
         await expect(page.locator('article img')).toHaveCount(0)
       })
