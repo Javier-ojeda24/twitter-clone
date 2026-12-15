@@ -48,7 +48,8 @@ COPY --chown=node:node backend/docker-entrypoint.sh /usr/local/bin/docker-entryp
 RUN chmod +x /usr/local/bin/docker-entrypoint.sh
 USER node
 EXPOSE 3000
-# No curl in the image: use node's fetch. Any HTTP response (GET / -> 200) is healthy.
+# No curl in the image: use node's fetch. Healthy = GET / answers 2xx (the API process
+# is serving; it does not exercise the database). Compose relies on this check.
 HEALTHCHECK --interval=10s --timeout=5s --start-period=40s --retries=5 \
   CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 ENTRYPOINT ["docker-entrypoint.sh"]
