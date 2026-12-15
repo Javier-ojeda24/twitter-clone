@@ -2,49 +2,307 @@
 
 Full-stack Twitter/X clone built for The Flock technical challenge.
 
-**Stack:** React (frontend) · NestJS (backend) · Prisma · SQLite · pnpm workspaces (monorepo).
+**Stack:** React 19 + Vite + Tailwind (frontend) · NestJS 12 (backend) · Prisma 7 · SQLite · pnpm workspaces (monorepo).
 
-> Status: work in progress. This README is filled in progressively, feature by feature.
-> The Runbook below is completed and verified from a clean clone before delivery.
+Bonus features: Docker (`docker compose`), image uploads (tweets and avatars) and real-time timeline updates over WebSocket.
+
+## Table of contents
+
+- [Runbook](#runbook-setup--operations)
+  - [Prerequisites](#prerequisites)
+  - [Installation](#installation)
+  - [Seed data](#seed-data)
+  - [Run in development mode](#run-in-development-mode)
+  - [Run the full test suite](#run-the-full-test-suite)
+  - [Environment variables](#environment-variables)
+  - [Sample credentials](#sample-credentials)
+  - [Run with Docker](#run-with-docker)
+  - [Feature tour](#feature-tour)
+- [Technical decisions](#technical-decisions)
+  - [Why this stack](#why-this-stack)
+  - [Data model: timeline and follows graph](#data-model-timeline-and-follows-graph)
+  - [Authentication](#authentication)
+  - [Real-time updates](#real-time-updates)
+  - [Image uploads](#image-uploads)
+  - [Known trade-offs and limitations](#known-trade-offs-and-limitations)
+- [AI tools used and how](#ai-tools-used-and-how)
 
 ## Runbook (Setup & Operations)
 
 ### Prerequisites
 
-- Node.js 24.18.0
-- pnpm 12.29.0
+| Tool | Version | Source of the version |
+| --- | --- | --- |
+| Node.js | 24.18.0 or newer (developed and verified with 24.18.0) | `engines.node` is `>=24.18.0` in the root `package.json` |
+| pnpm | 12.29.0 (exact) | `packageManager` in the root `package.json` |
+| Docker (only for the [Docker path](#run-with-docker)) | Docker Desktop / Docker Engine with the Compose plugin | `docker compose` |
+| Google Chrome (only for the Playwright e2e tests) | any recent version | `frontend/playwright.config.ts` uses `channel: 'chrome'` (system Chrome, no browser download) |
 
-_Full list is confirmed when the scaffolding lands._
+If pnpm is not installed: `npm install -g pnpm@12.29.0` (or use Corepack).
 
 ### Installation
 
-_TODO_
+Run every command from the repository root. The commands work in PowerShell and in bash.
+
+```bash
+git clone https://github.com/Javier-ojeda24/twitter-clone.git
+cd twitter-clone
+pnpm install
+cp backend/.env.example backend/.env
+pnpm --filter backend prisma:generate
+pnpm --filter backend exec prisma migrate deploy
+```
+
+1. `pnpm install` installs both workspaces (`backend`, `frontend`) from `pnpm-lock.yaml`.
+2. `backend/.env.example` is provided in the repository; copy it to `backend/.env` (`cp` is an alias of `Copy-Item` in PowerShell). Edit it only if you need other values; see [Environment variables](#environment-variables). `.env` files are git-ignored.
+3. `prisma:generate` creates the Prisma client in `backend/src/generated` (git-ignored). It needs `DATABASE_URL`, which the Prisma config reads from `backend/.env`. It is not part of `pnpm install`.
+4. `prisma migrate deploy` creates the SQLite database file and applies all migrations in `backend/prisma/migrations`.
 
 ### Seed data
 
-_TODO_
+```bash
+pnpm --filter backend seed
+```
+
+The script builds the backend (`nest build`) and runs `dist/seed/seed.main.js` against the database in `DATABASE_URL`. Migrations must already be applied (installation step 4). It prints a summary and three sample logins.
+
+What it creates (counts taken from the seed code):
+
+| Data | Count |
+| --- | --- |
+| Users | 14 (every one with the same sample password) |
+| Tweets | 72, with `createdAt` spread over the last 6 days |
+| Follows | 69 (every user follows and is followed by at least 2 others; reciprocal pairs included; the first two users are the most followed) |
+| Likes | 206 cross-likes (never a self-like) |
+
+Details:
+
+- Content is deterministic: the follow graph and likes come from a fixed PRNG seed (`20260101`). Only the dates depend on the day you run it.
+- It is idempotent: running it again matches users by email and does not duplicate tweets, follows or likes.
+- Passwords are hashed with the real argon2 service, so logging in works.
+- After the seed, log in as a seed user and the Home timeline shows content immediately.
+- The seed refuses to run when `NODE_ENV` is `production` (case-insensitive, trimmed). See [limitations](#known-trade-offs-and-limitations).
 
 ### Run in development mode
 
-_TODO_
+Use two terminals, both at the repository root.
+
+```bash
+# terminal 1: backend, http://localhost:3000
+pnpm --filter backend start:dev
+```
+
+```bash
+# terminal 2: frontend, http://localhost:5173
+pnpm --filter frontend dev
+```
+
+Open <http://localhost:5173>.
+
+- The backend listens on `PORT` (default 3000) and watches for changes.
+- The Vite dev server (default port 5173) proxies `/api/*` to the backend with the `/api` prefix removed, including the WebSocket (`/api/ws` to `/ws`), and proxies `/media/*` to the backend. The browser therefore talks to one origin and the HttpOnly `sid` cookie is first-party (no CORS).
+- If the backend is not on `http://localhost:3000`, set `BACKEND_URL` before starting Vite (PowerShell: `$env:BACKEND_URL="http://localhost:4000"; pnpm --filter frontend dev`; bash: `BACKEND_URL=http://localhost:4000 pnpm --filter frontend dev`).
+- Run the seed first (previous section) to see content.
+
+Production-style start of the backend (after `pnpm --filter backend build`): `pnpm --filter backend start:prod`.
 
 ### Run the full test suite
 
-_TODO_
+All commands run from the repository root.
+
+| Suite | Command | Needs |
+| --- | --- | --- |
+| Backend unit | `pnpm --filter backend test` | Prisma client generated (installation step 3) |
+| Backend e2e (HTTP and WebSocket against the real app) | `pnpm --filter backend test:e2e` | Same; uses an in-memory SQLite database, no `.env` dependency |
+| Backend unit + e2e with coverage | `pnpm --filter backend test:cov` | Same |
+| Frontend unit (Vitest + Testing Library) | `pnpm --filter frontend test` | Nothing else |
+| Playwright e2e | `pnpm --filter frontend test:e2e` | System Google Chrome; free ports 4500 and 4501; installed dependencies |
+| Lint | `pnpm --filter backend lint` and `pnpm --filter frontend lint` | Nothing else |
+| Build | `pnpm --filter backend build` and `pnpm --filter frontend build` | Prisma client generated (backend); `frontend build` runs `tsc -b` then `vite build` |
+
+Notes:
+
+- Playwright starts its own hermetic stack: it builds the backend, creates a fresh temporary SQLite database and upload directory under the OS temp dir, applies the migrations, starts the backend on port 4501 and the Vite dev server on port 4500. Nothing needs to be running before and your own database is not used. The first start can take a few minutes (timeout 180 s).
+- `pnpm --filter frontend test:e2e:headed` runs the same specs with a visible browser.
+- Backend `lint` uses oxlint with type-aware rules and reports a few pre-existing warnings (no errors).
 
 ### Environment variables
 
-_TODO (a `.env.example` file is provided)._
+`backend/.env.example` is provided; copy it to `backend/.env` (installation step 2). The variables below are the ones the code reads.
 
-- `WS_ALLOWED_ORIGINS` (backend, optional): comma-separated browser origins allowed to open the real-time WebSocket
-  (`/ws` on the backend, exposed as `/api/ws` by nginx and the Vite dev server), for example `https://app.example.com`.
-  When unset, the `Origin` header must match the request host (`X-Forwarded-Host`, then `Host`). Connections without an
-  `Origin` header (non-browser clients) are accepted. The session cookie is always required.
+| Variable | Used by | Description | Required | Example |
+| --- | --- | --- | --- | --- |
+| `DATABASE_URL` | backend, Prisma CLI, seed | SQLite database. Relative paths resolve from `backend/` when you run through `pnpm --filter backend`. | Yes (backend, migrations, seed and `prisma:generate` fail without it) | `file:./dev.db` (Docker: `file:/data/app.db`) |
+| `PORT` | backend | HTTP port the API listens on. | No (default `3000`) | `3000` |
+| `UPLOAD_DIR` | backend | Directory where uploaded images are stored. | No (default `./uploads`, relative to the backend working directory; git-ignored) | `./uploads` (Docker: `/data/uploads`) |
+| `WS_ALLOWED_ORIGINS` | backend | Comma-separated browser origins allowed to open the real-time WebSocket (`/ws` on the backend, exposed as `/api/ws` by nginx and the Vite dev server), for example `https://app.example.com`. When unset, the `Origin` header must match the request host (`X-Forwarded-Host`, then `Host`). Connections without an `Origin` header (non-browser clients) are accepted. The session cookie is always required. | No | `http://localhost:5173` |
+| `NODE_ENV` | backend, seed | `production` makes the `sid` cookie `Secure` (HTTPS only) and makes the seed refuse to run. Leave it unset for local HTTP and for the Docker demo. | No | unset |
+| `BACKEND_URL` | frontend dev server (Vite) and Playwright | Backend target of the `/api` and `/media` dev proxy. | No (default `http://localhost:3000`) | `http://localhost:3000` |
+| `SEED_ON_START` | Docker backend container only | `true` runs the idempotent seed at every container start; `false` skips it. Set in `docker-compose.yml` (default `true`). | No | `true` |
 
 ### Sample credentials
 
-_TODO (defined by the seed)._
+After the seed (or in Docker, which seeds on start):
+
+| Field | Value |
+| --- | --- |
+| Email | `ana@example.com` |
+| Username | `ana_walker` |
+| Password | `Password123!` |
+
+Login accepts the email or the username. The other seed users follow the same pattern with the same password; the seed prints three of them (`ana@example.com`, `ben@example.com`, `chloe@example.com`). These are public sample credentials: never seed a database that is reachable by others.
+
+### Run with Docker
+
+Requires Docker with Compose. From the repository root:
+
+```bash
+docker compose up --build
+```
+
+Open <http://localhost:8080> and log in with the [sample credentials](#sample-credentials). No manual step is needed.
+
+- Two services: `backend` (NestJS) and `frontend` (nginx serving the built SPA). nginx proxies `/api/` (prefix stripped, WebSocket at `/api/ws` included) and `/media/` to the backend, so the cookie stays first-party. The frontend starts after the backend healthcheck passes.
+- On every start the backend container runs `prisma migrate deploy`, then the idempotent seed when `SEED_ON_START=true` (the default), then the API.
+- Persistence: the SQLite file (`/data/app.db`) and uploaded images (`/data/uploads`) live in the named volume `db-data`, so data survives `docker compose down` and restarts.
+- Upload limit: images are limited to 5 MB. nginx allows request bodies up to 6 MB on `/api/` (multipart overhead) and answers a larger body with `{"message":"Image too large"}`.
+- Settings (`PORT`, `DATABASE_URL`, `UPLOAD_DIR`, `SEED_ON_START`) are inline in `docker-compose.yml`; there is no `env_file`.
+
+Useful commands:
+
+```bash
+docker compose logs -f
+docker compose down
+docker compose down -v
+```
+
+`down` stops and removes the containers and keeps the data. `down -v` also deletes the `db-data` volume: this resets the database and the uploaded images (the next `up` seeds again).
+
+Security notes for the demo setup are in [limitations](#known-trade-offs-and-limitations) (public sample credentials, port published on all interfaces, cookie not `Secure`).
+
+### Feature tour
+
+1. Register at `/register` (email, username, name, password) or log in at `/login` with email or username. Routes other than login/register require a session.
+2. Home (`/`): compose a tweet (1 to 280 characters, optional image), see the timeline of the people you follow plus your own tweets, newest first, with a "Load more" button (cursor pagination). Delete your own tweets. Like and unlike with a visible counter.
+3. Images: attach a JPEG, PNG or WebP (up to 5 MB) to a tweet. On your own profile you can change or remove your avatar; without an avatar the UI shows an initials placeholder.
+4. Profile (`/u/:username`): name, bio, avatar, followers and following counts and lists, follow/unfollow button. Edit your name and bio on your own profile.
+5. Search (`/search`): find users by name or username.
+6. Real time: open the app in two browsers as two users where one follows the other. A new tweet, a deletion or a like change from the followed user reaches the other tab over one WebSocket (`/api/ws`). New tweets do not jump into the list: a banner "Show N new tweets" appears at the top of the timeline (shows "50+" above 50) and clicking it inserts them. Deleted tweets disappear immediately and like counters update in place. If the connection drops, the client reconnects with backoff (1 s doubling up to 30 s, with jitter) and resyncs the timeline silently.
+7. Light/dark theme toggle and a responsive layout (mobile bottom bar below 640 px, rail on larger screens).
 
 ## Technical decisions
 
-_TODO: stack rationale, timeline and follows modeling, authentication, trade-offs and limitations, AI tooling usage._
+### Why this stack
+
+- **NestJS + TypeScript:** modules, dependency injection, validation pipes and guards give a structure where auth, tweets, follows, likes, search, media and realtime are separate modules with their own tests.
+- **React + Vite + Tailwind:** fast dev loop, mobile-first utility styling with rem-based breakpoints; the dev proxy mirrors the production nginx so the app is same-origin in both.
+- **Prisma + SQLite:** a typed schema with migrations and no external database service to install, which keeps the runbook short. Prisma uses the better-sqlite3 driver adapter. SQLite fits one backend process; the cost is the single-replica limits listed below.
+- **pnpm workspaces:** one lockfile and one install for both packages; scripts run with `pnpm --filter`.
+- **Vitest (backend and frontend), Testing Library, Playwright:** unit and integration tests for the API and UI, plus end-to-end tests against the real backend.
+- Authentication, hashing and sessions are custom (no Firebase/Supabase), as the challenge requires.
+
+### Data model: timeline and follows graph
+
+Models (`backend/prisma/schema.prisma`): `User`, `Session`, `Tweet`, `Follow`, `Like`.
+
+- **Follow** is a directed edge: `followerId` follows `followingId`, `createdAt`, unique `(followerId, followingId)`. Indexes: `(followerId, createdAt)` for the following list and `(followingId, createdAt)` for the followers list, so a popular user's followers are listed in follow-date order without scanning all rows or building a temporary sort. Both foreign keys cascade on delete. Following and unfollowing are idempotent (204 either way).
+- **Tweet:** `authorId`, `content`, optional `imageFile`, `createdAt`, with indexes `(authorId, createdAt)` and `createdAt`.
+- **Like:** unique `(userId, tweetId)`, index on `tweetId`; likes cascade with the tweet or user. Every tweet returned by the API has `likesCount` and `likedByMe`.
+- Follower, following and like counts are live `COUNT` aggregates; there are no denormalized counters.
+- **Timeline** (`GET /timeline`): the tweets of the people the viewer follows plus the viewer's own, newest first (`createdAt` desc, `id` desc). Pagination is keyset (cursor), not offset: `?cursor=&limit=`, default 20, max 50, `nextCursor` is `null` on the last page. The page of tweet ids is selected with `authorId IN (followed UNION self)` in a raw SQL query (Prisma cannot express the UNION subquery), which lets SQLite use the `(authorId, createdAt)` index instead of scanning the `createdAt` index over all tweets; then the tweets, authors and like data are loaded for those ids. On the measured dataset this took a quiet viewer from about 2 ms to 0.3 ms at 50,000 tweets. Tests assert the query plans (no full `Tweet` scan for the timeline, no temp b-tree for followers).
+
+### Authentication
+
+- Custom sessions stored in the database. Login creates a `Session` row and sets an opaque random token in the cookie `sid` (HttpOnly, SameSite=Lax, `Secure` when `NODE_ENV=production`). Only the SHA-256 of the token is stored (`Session.tokenHash`), so a database leak does not expose usable tokens.
+- Passwords are hashed with argon2 (package `argon2`); the hash is never returned by the API.
+- A session lasts 24 hours. Logout deletes the session row and clears the cookie.
+- Login accepts email or username and answers a generic `401 {"message":"Invalid credentials"}` for any failure, so it does not reveal whether an account exists. Registration does not create a session.
+- Route protection: a guard validates the cookie on every authenticated endpoint; unknown request fields are rejected by a global validation pipe (whitelist, forbid non-whitelisted).
+- No third-party auth service is used.
+
+### Real-time updates
+
+- **Transport:** standard WebSocket (RFC 6455) through `@nestjs/websockets` and `@nestjs/platform-ws` (`ws`), server path `/ws`, reached as `/api/ws` through nginx and the Vite dev proxy. One socket per browser tab, opened only while logged in. The channel is server to client only: client frames are capped at 1 KiB and ignored.
+- **Handshake auth:** the upgrade must carry a valid `sid` cookie (same session check as the HTTP guard); otherwise it is refused with HTTP 401 and no socket opens. If an `Origin` header is present it must be allowed (`WS_ALLOWED_ORIGINS`, or the request host when unset), otherwise 403. A missing `Origin` is accepted. The socket closes with code 4401 when its session is logged out or expires, and a user keeps at most 5 sockets (the oldest closes with code 4429).
+- **Events** (JSON text frames `{"type", "data"}`): `tweet.created` (the tweet as in the timeline), `tweet.deleted` (`{id}`), `like.updated` (`{tweetId, likesCount}`, the absolute count; `likedByMe` is per viewer and is never broadcast).
+- **Recipients:** the followers of the tweet author plus the author, the same visibility as the timeline. Events are emitted only after the database write succeeded and only when state really changed (no event for an idempotent like or unlike, or a 404 delete). Payloads never contain email or password hash.
+- **Liveness:** the server pings every 25 s and terminates a socket that misses a pong; the nginx WebSocket location uses HTTP/1.1 upgrade headers and a 120 s read timeout.
+- **Single replica:** fan-out is in-process memory. A second backend replica would need a message bus. See the cost per event in [limitations](#known-trade-offs-and-limitations).
+- **Shutdown:** the backend closes every socket with code 1001 on SIGTERM.
+
+### Image uploads
+
+- JPEG, PNG and WebP only, maximum 5 MB (5 * 1024 * 1024 bytes) per file, stored on local disk under `UPLOAD_DIR`.
+- `POST /tweets` accepts `multipart/form-data` with the text field `content` (still required, same 1 to 280 rules) and an optional file field `image`; JSON bodies keep working. `PUT /users/me/avatar` (file field `avatar`) sets the avatar and `DELETE /users/me/avatar` removes it.
+- The type is decided by the file content (magic bytes), never by the client's `Content-Type` or file name. Unsupported content returns 415 `{"message":"Unsupported image type"}`; a file over 5 MB returns 413 `{"message":"Image too large"}`. A rejected upload leaves no file on disk and no row change.
+- Files are stored under a random 32-hex name plus the extension of the detected type. `GET /media/<name>` is public and serves only names matching `^[a-f0-9]{32}.(jpg|png|webp)$` (no path traversal), with `X-Content-Type-Options: nosniff` and a one-year immutable cache header. URLs in API bodies are same-origin paths (`/media/<name>`), in fields `imageUrl` (tweets) and `avatarUrl` (users).
+- Deleting a tweet deletes its image file; replacing or removing an avatar deletes the old file. A per-user lock serializes concurrent avatar changes so no orphan files are left.
+- Tweets with an image and no text are not allowed: `content` stays required.
+
+### Known trade-offs and limitations
+
+Each item is stated once, with its consequence.
+
+**Authentication and sessions**
+
+- Login has no rate limiting or lockout: passwords can be guessed at the speed argon2 allows.
+- The backend does not set Express `trust proxy`: behind a reverse proxy it sees the proxy's address, not the client's, and any future IP-based feature (such as rate limiting) would need it configured.
+- Expired sessions are deleted only when they are presented: rows of sessions that are never used again stay in the table.
+- Logout closes only the current session: other sessions of the same user (other browsers) stay valid until they expire.
+- A logout that races a WebSocket handshake can leave that one socket open until the session's expiry time.
+- If the backend port is exposed directly, `X-Forwarded-Host` is client-controlled and the WebSocket origin check (when `WS_ALLOWED_ORIGINS` is unset) can be satisfied by a forged header. nginx overwrites it. When `WS_ALLOWED_ORIGINS` is unset the origin check also ignores the scheme.
+- `OptionalSessionGuard` (public profile) propagates database errors, so a request carrying a `sid` cookie gets a 5xx if the database fails.
+
+**Seed and Docker demo**
+
+- The seed refuses to run only when `NODE_ENV` is `production` (compared case-insensitively and trimmed). With `NODE_ENV` unset or any other value it runs, and it inserts 14 accounts with the public password `Password123!` into whatever `DATABASE_URL` points to. Do not run it against a real database.
+- `docker compose` seeds those public sample credentials on every start (`SEED_ON_START=true`) and publishes port 8080 on all host interfaces. It is meant for a local demo; to harden it set `SEED_ON_START` to `"false"` and bind the port to loopback (`"127.0.0.1:8080:80"`).
+- The Docker setup does not set `NODE_ENV=production` (the seed would refuse to run), so the session cookie is not `Secure`. That is what lets login work over plain HTTP; it should not be used over a network without HTTPS.
+- The backend healthcheck only proves the API process answers `GET /`; it does not touch the database.
+- The container exits with code 143 on SIGTERM although every WebSocket closes with 1001 and the stop is graceful (about 0.4 s). Nest re-raises the original signal after its shutdown handlers.
+- A non-empty root-owned volume would make writes fail (not verified).
+- The `.env*` exclusion in `.dockerignore` was checked by inspection only.
+
+**Data and API**
+
+- `POST /tweets` has no idempotency key: a client that retries a request can create a duplicate tweet (and a duplicate image file).
+- Deleting a tweet takes two queries (lookup, then delete scoped to the author); the scope on the second query is a race guard.
+- Tweet and like ids are limited to 2^31 - 1 (Prisma `Int`).
+- No logging or metrics on the write path.
+- Tweet content is stored raw; the frontend renders it as text, never HTML.
+- The profile response depends on the viewer (`isFollowing`) and has no `Vary: Cookie`; a shared cache in front of it would be unsafe.
+- Repeated query parameters such as `limit[]=5` are ignored (200) instead of rejected (400). A followers cursor also works on the following list.
+- Search uses SQLite `LIKE`, which case-folds ASCII only: accented letters match case-sensitively. Search has no cursor; it returns at most 50 users.
+- The timeline `IN (...)` subquery still costs more as the tweets of the followed authors grow; the next step would be a per-author merge or fan-out on write. A forged cursor at or after year 10000 means "everything is older".
+- Counts are live `COUNT` aggregates and the profile does up to 3 sequential queries.
+
+**Uploads and media**
+
+- Uploads are buffered in memory (multer memory storage) with no cap on concurrent uploads and no container memory limit: many simultaneous 5 MB uploads use that much memory.
+- A file that is both a valid image and another format (polyglot) is stored and served with the stored type and `nosniff`.
+- `/media` has no `Range` or `ETag` support.
+- A foreign file or symlink placed in the upload directory by someone with disk access would be served if its name matches the pattern.
+- A crash between writing the file and writing the row leaves an orphan file.
+
+**Real time**
+
+- Fan-out is in-process for one backend replica. Each event scans the author's followers in the database, and bursts of likes on one tweet are not coalesced: each like sends an event. Cost per event is proportional to the number of followers.
+- Only the Home timeline reacts to events; the profile has no live tweet list.
+
+**Tests**
+
+- Playwright needs a system Chrome and fixed free ports 4500 and 4501.
+- The Docker images were built and run on Windows with Docker Desktop during development; no other platform was tested.
+
+## AI tools used and how
+
+This section is written from the project's working log and repository history.
+
+- **Assistant:** Claude (Anthropic), used through the Gentle Shell / Pi coding-agent harness, for planning, implementation, tests, reviews and documentation, including this README.
+- **Organic Driven Development:** each feature starts from a spec and task document (`odd/tasks/twitter-clone.md`) with numbered specs (S1...), tasks (T1...) and a dated log of decisions. Work was done on one branch per task (git flow: `main` / `develop` / `feature/*`, merges with `--no-ff`, Conventional Commits).
+- **Subagents:** the main agent delegated exploration, implementation (scoped to allowed files), and independent verification (probing the running code, mutation checks, differential comparisons against the base commit) to separate agents.
+- **Native multi-lens code review:** risky changes (authentication, tweets/ownership, follows, timeline index, seed, Docker, image uploads, WebSocket) went through the harness's native review with risk, reliability and resilience lenses. The non-blocking findings are the source of most items in the limitations list above.
+- **Test-first:** behavior changes were written with a failing test first where a deterministic test applied.
+- **Engram:** a persistent memory tool used to keep decisions and resume state between sessions.
+- **Human decisions:** the author answered the product and technical decisions (stack, authentication choices, session length, which bonus features, WebSocket vs SSE, the 5 MB limit, the follow API and timeline behavior, merges and pushes) and approved every merge into `develop` and every push. The agent proposed defaults where the author did not specify and recorded them as such in the spec document.
+- **Limits of verification:** Docker, the WebSocket flow and the clean-clone path were verified by running them; the remaining claims in this README come from the code and configuration.
