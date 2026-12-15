@@ -1,0 +1,84 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model User {
+  id           Int      @id @default(autoincrement())
+  email        String   @unique
+  /// Username as typed by the user (keeps its casing for display).
+  username     String
+  /// Lowercased username; uniqueness is enforced here, case-insensitively.
+  usernameKey  String   @unique
+  name         String
+  bio          String   @default("")
+  passwordHash String
+  /// Stored avatar file name (32 hex + extension) under UPLOAD_DIR; null = initials placeholder.
+  avatarFile   String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  sessions     Session[]
+  tweets       Tweet[]
+  /// Follows where this user is the follower (the users they follow).
+  following    Follow[] @relation("Following")
+  /// Follows where this user is the followed one (their followers).
+  followers    Follow[] @relation("Followers")
+  /// Tweets this user has liked.
+  likes        Like[]
+}
+
+model Session {
+  id        Int      @id @default(autoincrement())
+  /// SHA-256 of the opaque session token; the raw token only lives in the cookie.
+  tokenHash String   @unique
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+model Tweet {
+  id        Int      @id @default(autoincrement())
+  authorId  Int
+  author    User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  /// 1-280 Unicode code points, trimmed (validated in the API layer).
+  content   String
+  /// Stored image file name (32 hex + extension) under UPLOAD_DIR; null = text-only tweet.
+  imageFile String?
+  createdAt DateTime @default(now())
+  likes     Like[]
+
+  @@index([authorId, createdAt])
+  @@index([createdAt])
+}
+
+model Follow {
+  id          Int      @id @default(autoincrement())
+  followerId  Int
+  follower    User     @relation("Following", fields: [followerId], references: [id], onDelete: Cascade)
+  followingId Int
+  following   User     @relation("Followers", fields: [followingId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+
+  @@unique([followerId, followingId])
+  @@index([followingId, createdAt])
+  @@index([followerId, createdAt])
+}
+
+model Like {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tweetId   Int
+  tweet     Tweet    @relation(fields: [tweetId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, tweetId])
+  @@index([tweetId])
+}

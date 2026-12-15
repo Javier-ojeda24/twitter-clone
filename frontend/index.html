@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Twitter Clone</title>
+    <!-- Applies the saved/system theme before first paint (no flash). Keep the key and values in sync with src/theme/theme.ts. -->
+    <script>
+      ;(function () {
+        var root = document.documentElement
+        var mode = 'system'
+        var dark = false
+        try {
+          var saved = localStorage.getItem('theme')
+          if (saved === 'light' || saved === 'dark') mode = saved
+        } catch (e) {}
+        try {
+          dark = !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)
+        } catch (e) {}
+        var theme = mode === 'system' ? (dark ? 'dark' : 'light') : mode
+        root.dataset.theme = theme
+        root.dataset.themeMode = mode
+        root.style.colorScheme = theme
+      })()
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

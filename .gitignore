@@ -33,3 +33,12 @@ Thumbs.db
 .idea/
 .vscode/*
 !.vscode/extensions.json
+
+# TypeScript incremental build info
+*.tsbuildinfo
+
+# Generated Prisma client (rebuilt by `prisma generate`)
+backend/src/generated/
+
+# Uploaded images (S24)
+uploads/

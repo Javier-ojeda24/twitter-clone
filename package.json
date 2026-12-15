@@ -1,0 +1,11 @@
+{
+  "name": "twitter-clone",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Twitter/X clone: NestJS + Prisma + SQLite backend, React + Vite frontend.",
+  "packageManager": "pnpm@12.29.0",
+  "engines": {
+    "node": ">=24.18.0"
+  },
+  "scripts": {}
+}
