@@ -1,13 +1,13 @@
-import { Link, Navigate, NavLink, Outlet, useLocation } from 'react-router'
+import { useRef, useState } from 'react'
+import { Link, Navigate, NavLink, Outlet } from 'react-router'
 import { useAuth } from '../auth/useAuth'
-import { redirectTarget } from '../lib/redirect'
 import { useMinWidth } from '../lib/useMinWidth'
 import { AccountMenu } from './AccountMenu'
 import { BrandMark, Icon } from './Icon'
 import { RealtimeProvider } from './RealtimeProvider'
 import { RightRail } from './RightRail'
 import { ThemeToggle } from './ThemeToggle'
-import { ErrorMessage } from './ui'
+import { LogoutDialog } from './LogoutDialog'
 
 function LoadingScreen() {
   return (
@@ -43,7 +43,8 @@ const tabBase = 'flex min-h-[53px] flex-1 items-center justify-center'
 const tabLink = ({ isActive }: { isActive: boolean }) => `${tabBase} ${isActive ? 'text-fg' : 'text-muted hover:text-fg'}`
 
 function BottomBar({ username }: { username: string }) {
-  const { logout } = useAuth()
+  const [confirming, setConfirming] = useState(false)
+  const trigger = useRef<HTMLButtonElement>(null)
   return (
     <nav
       aria-label="Main"
@@ -62,10 +63,11 @@ function BottomBar({ username }: { username: string }) {
         <span className="sr-only">Profile</span>
       </NavLink>
       <ThemeToggle className={`${tabBase} text-muted hover:text-fg`} />
-      <button type="button" onClick={() => void logout()} className={`${tabBase} text-muted hover:text-danger`}>
+      <button ref={trigger} type="button" onClick={() => setConfirming(true)} className={`${tabBase} text-muted hover:text-danger`}>
         <Icon name="logout" className="size-7" />
         <span className="sr-only">Log out</span>
       </button>
+      {confirming && <LogoutDialog onClose={() => setConfirming(false)} returnFocusRef={trigger} />}
     </nav>
   )
 }
@@ -125,12 +127,12 @@ function LeftRail({ username }: { username: string }) {
 
 /** Protected shell. < 640: top bar + bottom icon bar + FAB. >= 640: icon rail; >= 1280: labelled rail. >= 1000: right column (search + About). */
 export function ProtectedLayout() {
-  const { user, loading, logoutError } = useAuth()
-  const location = useLocation()
+  const { user, loading } = useAuth()
   const wide = useMinWidth(40) // rem, like Tailwind's sm
   const side = useMinWidth(62.5) // 1000px: right column
   if (loading) return <LoadingScreen />
-  if (!user) return <Navigate to="/login" replace state={{ from: `${location.pathname}${location.search}${location.hash}` }} />
+  // No "return to" state on purpose (S27b): whoever logs in always lands on the feed.
+  if (!user) return <Navigate to="/login" replace />
   return (
     // One socket per tab, alive only while this protected shell (= a logged-in user) is mounted.
     <RealtimeProvider>
@@ -138,11 +140,6 @@ export function ProtectedLayout() {
         <div className="mx-auto flex w-full justify-center">
           {wide ? <LeftRail username={user.username} /> : <BottomBar username={user.username} />}
           <main className="min-h-screen w-full min-w-0 max-w-[600px] pb-24 sm:border-x sm:border-line sm:pb-0">
-            {logoutError && (
-              <div className="px-4 pt-3">
-                <ErrorMessage>{logoutError}</ErrorMessage>
-              </div>
-            )}
             <Outlet />
           </main>
           {side && <RightRail />}
@@ -155,8 +152,7 @@ export function ProtectedLayout() {
 
 export function GuestOnly({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth()
-  const state = useLocation().state
   if (loading) return <LoadingScreen />
-  if (user) return <Navigate to={redirectTarget(state)} replace />
+  if (user) return <Navigate to="/" replace />
   return <>{children}</>
 }

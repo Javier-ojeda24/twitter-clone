@@ -67,14 +67,15 @@ export function useTweetList(fetchPage: FetchPage) {
     }
   }, [fetchPage, nextCursor, loadingMore])
 
+  /** Rejects with the failure message (the confirmation dialog shows it and allows a retry); resolves once the tweet is gone. */
   const remove = useCallback(async (id: number) => {
     setError('')
     try {
       await api.deleteTweet(id)
-      setItems((prev) => prev.filter((t) => t.id !== id))
     } catch (err) {
-      setError(messageOf(err))
+      throw new Error(messageOf(err))
     }
+    setItems((prev) => prev.filter((t) => t.id !== id))
   }, [])
 
   const toggleLike = useCallback(async (tweet: Tweet) => {

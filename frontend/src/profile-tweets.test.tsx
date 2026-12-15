@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { alice, mockApi, type Handler } from './test/api'
+import { confirmDelete } from './test/dialog'
 import { renderApp } from './test/renderApp'
 
 const me = { status: 200, body: alice }
@@ -103,6 +104,7 @@ describe('profile tweet list (S26 b)', () => {
     renderApp('/u/alice')
     const ul = await screen.findByRole('list', { name: 'Tweets by alice' })
     await userEvent.click(within(within(ul).getAllByRole('listitem')[0]).getByRole('button', { name: 'Delete tweet' }))
+    await confirmDelete()
     await waitFor(() => expect(texts(ul)).toEqual(['alice tweet 1']))
     expect(api.of('DELETE', '/tweets/2')).toHaveLength(1)
   })

@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router'
 import { api, type Profile } from '../api/endpoints'
 import { useAuth } from '../auth/useAuth'
 import { Avatar } from '../components/Avatar'
+import { ConfirmDialog } from '../components/ConfirmDialog'
 import { Icon } from '../components/Icon'
 import { PageHeader } from '../components/PageHeader'
 import { TweetItem } from '../components/TweetItem'
@@ -109,7 +110,7 @@ function ProfileTweets({ username }: { username: string }) {
       {items.length > 0 && (
         <ul aria-label={`Tweets by ${username}`}>
           {items.map((t) => (
-            <TweetItem key={t.id} tweet={t} mine={t.author.id === user?.id} onToggleLike={() => void list.toggleLike(t)} onDelete={() => void list.remove(t.id)} />
+            <TweetItem key={t.id} tweet={t} mine={t.author.id === user?.id} onToggleLike={() => void list.toggleLike(t)} onDelete={() => list.remove(t.id)} />
           ))}
         </ul>
       )}
@@ -205,16 +206,23 @@ function ProfileView({ profile, own, onProfile }: { profile: Profile; own: boole
 function PhotoControls({ profile, onProfile }: { profile: Profile; onProfile: (target: string, p: ProfileUpdate) => void }) {
   const { setUser } = useAuth()
   const input = useRef<HTMLInputElement>(null)
+  const removeTrigger = useRef<HTMLButtonElement>(null)
   const [busy, setBusy] = useState(false)
+  const [confirming, setConfirming] = useState(false)
   const [error, setError] = useState('')
 
+  /** Applies the new user body everywhere. Throws on failure (the caller shows the message). */
   async function run(action: () => Promise<Awaited<ReturnType<typeof api.deleteAvatar>>>) {
+    const u = await action()
+    onProfile(profile.username, (p) => ({ ...p, avatarUrl: u.avatarUrl }))
+    setUser(u)
+  }
+
+  async function upload(file: File) {
     setBusy(true)
     setError('')
     try {
-      const u = await action()
-      onProfile(profile.username, (p) => ({ ...p, avatarUrl: u.avatarUrl }))
-      setUser(u)
+      await run(() => api.uploadAvatar(file))
     } catch (err) {
       setError((err as Error).message)
     } finally {
@@ -228,7 +236,7 @@ function PhotoControls({ profile, onProfile }: { profile: Profile; onProfile: (t
     if (!file) return
     const problem = validateImage(file)
     if (problem) return setError(problem)
-    void run(() => api.uploadAvatar(file))
+    void upload(file)
   }
 
   return (
@@ -239,12 +247,24 @@ function PhotoControls({ profile, onProfile }: { profile: Profile; onProfile: (t
           Change photo
         </Button>
         {profile.avatarUrl && (
-          <Button variant="danger" className="min-h-9 px-4 py-1 text-sm" disabled={busy} onClick={() => void run(() => api.deleteAvatar())}>
+          <Button ref={removeTrigger} variant="danger" className="min-h-9 px-4 py-1 text-sm" disabled={busy} onClick={() => setConfirming(true)}>
             Remove photo
           </Button>
         )}
       </div>
       <ErrorMessage>{error}</ErrorMessage>
+      {confirming && (
+        <ConfirmDialog
+          title="Remove photo?"
+          description="Your profile will go back to showing your initials."
+          confirmLabel="Remove"
+          busyLabel="Removing…"
+          destructive
+          onConfirm={() => run(() => api.deleteAvatar())}
+          onClose={() => setConfirming(false)}
+          returnFocusRef={removeTrigger}
+        />
+      )}
     </div>
   )
 }

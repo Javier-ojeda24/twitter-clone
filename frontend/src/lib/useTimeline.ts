@@ -86,7 +86,9 @@ export function useTimeline() {
     const { data } = frame
     if (frame.type === 'tweet.created') {
       if (!isTweet(data)) return
-      if (itemsRef.current.some((t) => t.id === data.id) || pendingRef.current.some((t) => t.id === data.id)) return
+      // localAdds is set synchronously by prepend: itemsRef only catches up after the next render, so an echo of our own
+      // tweet that arrives in between would otherwise show a banner for a tweet that is already in the list.
+      if (localAdds.current.has(data.id) || itemsRef.current.some((t) => t.id === data.id) || pendingRef.current.some((t) => t.id === data.id)) return
       setPending((prev) => (prev.some((t) => t.id === data.id) ? prev : [...prev, data]))
     } else if (frame.type === 'tweet.deleted') {
       const id = data.id

@@ -69,7 +69,7 @@ Fewest steps. You only need Git and Docker Desktop (Docker with the Compose plug
 
 4. Log in with `ana@example.com` and `Password123!`.
 
-   - You should see: the Home timeline with seeded tweets.
+   - You should see: the Home timeline with seeded tweets. Login always lands on Home (`/`).
 
 5. Try the app.
 
@@ -172,7 +172,7 @@ Needs Git, Node.js 24.18.0 and pnpm 12.29.0 (see [Prerequisites](#prerequisites)
 
 9. Open <http://localhost:5173> and log in with `ana@example.com` and `Password123!`.
 
-   - You should see: the Home timeline with seeded tweets. Login plus the timeline through the Vite proxy showed content 6.6 s after the backend process started (6.5 s, 6.6 s, 6.6 s over 3 runs).
+   - You should see: the Home timeline with seeded tweets (login always lands on Home). Login plus the timeline through the Vite proxy showed content 6.6 s after the backend process started (6.5 s, 6.6 s, 6.6 s over 3 runs).
    - Then try the app as in step 5 of [Path A](#path-a-docker).
 
 Details for each step: [Installation](#installation), [Seed data](#seed-data), [Run in development mode](#run-in-development-mode).
@@ -383,14 +383,15 @@ Security notes for the demo setup are in [limitations](#known-trade-offs-and-lim
 
 ### Feature tour
 
-1. Register at `/register` (email, username, name, password) or log in at `/login` with email or username. Routes other than login/register require a session.
-2. Home (`/`): compose a tweet (1 to 280 characters, optional image), see the timeline of the people you follow plus your own tweets, newest first, with a "Load more" button (cursor pagination). Delete your own tweets. Like and unlike with a visible counter.
-3. Images: attach a JPEG, PNG or WebP (up to 5 MB) to a tweet. On your own profile you can change or remove your avatar; without an avatar the UI shows an initials placeholder.
-4. Profile (`/u/:username`): name, bio, avatar, followers and following counts and lists, follow/unfollow button, and the user's own tweets (newest first, "Load more", like toggle, delete on your own tweets, "No tweets yet" when empty). Edit your name and bio on your own profile.
+1. Register at `/register` (email, username, name, password) or log in at `/login` with email or username. Routes other than login/register require a session. After a successful login you always land on the Home feed (`/`), never on the profile or on the page that sent you to the login form, and Back does not return to the login form. Opening a protected URL while logged out goes to `/login` first and then to `/`. Registration does not sign you in: it sends you to `/login`.
+2. Home (`/`): compose a tweet (1 to 280 characters, optional image), see the timeline of the people you follow plus your own tweets, newest first, with a "Load more" button (cursor pagination). Delete your own tweets: a confirmation dialog ("Delete tweet?", buttons Delete and Cancel) opens first and nothing is sent until you confirm. Like and unlike with a visible counter.
+3. Images: attach a JPEG, PNG or WebP (up to 5 MB) to a tweet. On your own profile you can change or remove your avatar (removing asks "Remove photo?" first); without an avatar the UI shows an initials placeholder.
+4. Profile (`/u/:username`): name, bio, avatar, followers and following counts and lists, follow/unfollow button, and the user's own tweets (newest first, "Load more", like toggle, delete on your own tweets with the same confirmation, "No tweets yet" when empty). Edit your name and bio on your own profile.
    - Every date and time in the UI is formatted with `en-US` (for example "Joined December 2026"), whatever the browser language or time zone.
 5. Search (`/search`): find users by name or username.
 6. Real time: open the app in two browsers as two users where one follows the other. A new tweet, a deletion or a like change from the followed user reaches the other tab over one WebSocket (`/api/ws`). New tweets do not jump into the list: a banner "Show N new tweets" appears at the top of the timeline (shows "50+" above 50) and clicking it inserts them. Deleted tweets disappear immediately and like counters update in place. If the connection drops, the client reconnects with backoff (1 s doubling up to 30 s, with jitter) and resyncs the timeline silently.
 7. Light/dark theme toggle and a responsive layout (mobile bottom bar below 640 px, rail on larger screens).
+8. Confirmations: deleting a tweet (Home and profile), removing your photo and logging out (account menu in the rail, Log out button in the mobile bar) each open an accessible modal dialog. Cancel (focused first), Escape or a click on the backdrop close it without sending anything and focus returns to the control you used; Tab stays inside the dialog. While the request runs the confirm button is disabled and shows progress; if it fails the dialog stays open with the error so you can retry.
 
 ## Technical decisions
 

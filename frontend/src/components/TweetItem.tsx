@@ -1,15 +1,18 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link } from 'react-router'
 import type { Tweet } from '../api/endpoints'
 import { formatAge, formatDateTime } from '../lib/time'
 import { Avatar } from './Avatar'
+import { ConfirmDialog } from './ConfirmDialog'
 import { Icon } from './Icon'
 import { TweetActions } from './TweetActions'
 import { IconButton } from './ui'
 
 /** One tweet row: author (link to the profile), age, content as TEXT, like toggle + counter, delete when it is mine. */
-export function TweetItem({ tweet, mine, onToggleLike, onDelete }: { tweet: Tweet; mine: boolean; onToggleLike: () => void; onDelete: () => void }) {
+export function TweetItem({ tweet, mine, onToggleLike, onDelete }: { tweet: Tweet; mine: boolean; onToggleLike: () => void; onDelete: () => Promise<unknown> }) {
   const { author } = tweet
+  const [confirming, setConfirming] = useState(false)
+  const trigger = useRef<HTMLButtonElement>(null)
   return (
     <li className="flex gap-3 border-b border-line px-4 py-3 hover:bg-hover">
       <Avatar username={author.username} name={author.name} size="sm" avatarUrl={author.avatarUrl} decorative />
@@ -40,11 +43,23 @@ export function TweetItem({ tweet, mine, onToggleLike, onDelete }: { tweet: Twee
             <span>{tweet.likesCount}</span>
           </button>
           {mine && (
-            <IconButton variant="danger" aria-label="Delete tweet" title="Delete tweet" onClick={onDelete}>
+            <IconButton ref={trigger} variant="danger" aria-label="Delete tweet" title="Delete tweet" onClick={() => setConfirming(true)}>
               <Icon name="trash" className="size-[18px]" />
             </IconButton>
           )}
         </TweetActions>
+        {confirming && (
+          <ConfirmDialog
+            title="Delete tweet?"
+            description="This can't be undone and it will be removed from your profile and the timelines of your followers."
+            confirmLabel="Delete"
+            busyLabel="Deleting…"
+            destructive
+            onConfirm={onDelete}
+            onClose={() => setConfirming(false)}
+            returnFocusRef={trigger}
+          />
+        )}
       </div>
     </li>
   )

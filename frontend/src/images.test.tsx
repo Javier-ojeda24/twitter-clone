@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { alice, emptyTimeline, mockApi } from './test/api'
+import { confirmDialog } from './test/dialog'
 import { renderApp } from './test/renderApp'
 
 const me = { status: 200, body: { ...alice, avatarUrl: null } }
@@ -240,6 +241,8 @@ describe('own profile photo', () => {
     })
     renderApp('/u/alice')
     await userEvent.click(await screen.findByRole('button', { name: 'Remove photo' }))
+    expect(api.of('DELETE', '/users/me/avatar')).toHaveLength(0)
+    await confirmDialog('Remove photo?', 'Remove')
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Remove photo' })).not.toBeInTheDocument())
     expect(api.of('DELETE', '/users/me/avatar')).toHaveLength(1)
     expect(imgIn(screen.getByRole('article'), url)).toBeNull()

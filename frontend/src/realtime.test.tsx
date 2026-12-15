@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createRealtimeClient, realtimeUrl } from './lib/realtime'
 import { alice, mockApi, type Handler } from './test/api'
 import { FakeWebSocket } from './test/fakeWebSocket'
+import { confirmDialog } from './test/dialog'
 import { renderApp } from './test/renderApp'
 
 const me = { status: 200, body: alice }
@@ -239,6 +240,23 @@ describe('real-time Home timeline', () => {
     expect(within(second).getByRole('button', { pressed: false })).toHaveTextContent('4')
   })
 
+  it('the echo of the own tweet is ignored even when it lands between the composer insert and the next render', async () => {
+    // The socket frame is delivered from a timer started inside the POST handler: it runs right after the response is
+    // processed (the composer insert is queued) and before React has committed it, so itemsRef is still stale.
+    await home([tweet(2), tweet(1)], {
+      'POST /tweets': () => {
+        setTimeout(() => sock().receive({ type: 'tweet.created', data: tweet(3, { author: aliceAuthor }) }), 0)
+        return { status: 201, body: tweet(3, { author: aliceAuthor }) }
+      },
+    })
+    await userEvent.type(screen.getByRole('textbox'), 'hello')
+    await userEvent.click(screen.getByRole('button', { name: 'Post' }))
+    await waitFor(() => expect(texts()[0]).toBe('tweet number 3'))
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.queryByRole('button', { name: /new tweet/ })).toBeNull()
+    expect(texts()).toEqual(['tweet number 3', 'tweet number 2', 'tweet number 1'])
+  })
+
   it('like.updated is ignored while the own like toggle of that tweet is in flight', async () => {
     let release: () => void = () => {}
     await home([tweet(2, { likesCount: 1 })], {
@@ -336,6 +354,7 @@ describe('real-time Home timeline', () => {
     await home([tweet(1)], { 'POST /auth/logout': { status: 204 } })
     const s = sock()
     await userEvent.click(screen.getByRole('button', { name: 'Log out' }))
+    await confirmDialog('Log out?', 'Log out')
     await screen.findByRole('heading', { name: 'Log in' })
     expect(s.closeCalls.length).toBeGreaterThan(0)
     expect(FakeWebSocket.instances).toHaveLength(1)

@@ -70,7 +70,7 @@ export function HomePage() {
                 tweet={t}
                 mine={t.author.id === user?.id}
                 onToggleLike={() => void timeline.toggleLike(t)}
-                onDelete={() => void timeline.remove(t.id)}
+                onDelete={() => timeline.remove(t.id)}
               />
             ))}
           </ul>
