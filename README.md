@@ -124,7 +124,7 @@ Notes:
 
 - Playwright starts its own hermetic stack: it builds the backend, creates a fresh temporary SQLite database and upload directory under the OS temp dir, applies the migrations, starts the backend on port 4501 and the Vite dev server on port 4500. Nothing needs to be running before and your own database is not used. The first start can take a few minutes (timeout 180 s).
 - `pnpm --filter frontend test:e2e:headed` runs the same specs with a visible browser.
-- Backend `lint` uses oxlint with type-aware rules and reports a few pre-existing warnings (no errors).
+- Backend `lint` uses oxlint with type-aware rules and currently reports 4 pre-existing warnings (in the seed and index specs) and no errors.
 
 ### Environment variables
 
@@ -139,6 +139,8 @@ Notes:
 | `NODE_ENV` | backend, seed | `production` makes the `sid` cookie `Secure` (HTTPS only) and makes the seed refuse to run. Leave it unset for local HTTP and for the Docker demo. | No | unset |
 | `BACKEND_URL` | frontend dev server (Vite) and Playwright | Backend target of the `/api` and `/media` dev proxy. | No (default `http://localhost:3000`) | `http://localhost:3000` |
 | `SEED_ON_START` | Docker backend container only | `true` runs the idempotent seed at every container start; `false` skips it. Set in `docker-compose.yml` (default `true`). | No | `true` |
+
+The table covers the variables the application reads at runtime. Two more are read only by the Playwright test tooling and are never needed to run the app: `CI` (`frontend/playwright.config.ts`: when set, 2 parallel workers instead of 4 and `test.only` is forbidden) and `E2E_BACKEND_PORT` (`frontend/e2e/start-backend.mjs`: port of the throwaway backend the e2e suite starts, default `4501`).
 
 ### Sample credentials
 
@@ -271,7 +273,7 @@ Each item is stated once, with its consequence.
 - No logging or metrics on the write path.
 - Tweet content is stored raw; the frontend renders it as text, never HTML.
 - The profile response depends on the viewer (`isFollowing`) and has no `Vary: Cookie`; a shared cache in front of it would be unsafe.
-- Repeated query parameters such as `limit[]=5` are ignored (200) instead of rejected (400). A followers cursor also works on the following list.
+- The array form of a query parameter, such as `limit[]=5`, is ignored (200) instead of rejected (400); a repeated plain parameter such as `limit=1&limit=2` is rejected (400). A followers cursor also works on the following list.
 - Search uses SQLite `LIKE`, which case-folds ASCII only: accented letters match case-sensitively. Search has no cursor; it returns at most 50 users.
 - The timeline `IN (...)` subquery still costs more as the tweets of the followed authors grow; the next step would be a per-author merge or fan-out on write. A forged cursor at or after year 10000 means "everything is older".
 - Counts are live `COUNT` aggregates and the profile does up to 3 sequential queries.
