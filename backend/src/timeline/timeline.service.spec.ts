@@ -66,6 +66,11 @@ describe('TimelineService.getTimeline', () => {
     expect(toStoredDateTime(new Date(0))).toBe('1970-01-01T00:00:00.000+00:00');
   });
 
+  it('clamps a cursor date before year 0 so the bound keeps the fixed-width 4-digit form', () => {
+    expect(toStoredDateTime(new Date(-1e14))).toBe('0000-01-01T00:00:00.000+00:00');
+    expect(toStoredDateTime(new Date(-8.64e15))).toBe('0000-01-01T00:00:00.000+00:00');
+  });
+
   it('keeps the raw page order and drops ids deleted between the two queries', async () => {
     const { service, findMany } = build([row(3, 3), row(2, 2), row(1, 1)]);
     findMany.mockResolvedValue([row(1, 1), row(3, 3)]);
@@ -89,6 +94,19 @@ describe('TimelineService.getTimeline', () => {
     expect(queryRaw).toHaveBeenCalledTimes(2);
     expect(page.items.map((i) => i.id)).toEqual([1]);
     expect(page.nextCursor).toBeNull();
+  });
+
+  it('keeps reading when the emptied page is emptied again, instead of reporting a false end', async () => {
+    const { service, findMany, queryRaw } = build([row(3, 3), row(2, 2), row(1, 1)]);
+    findMany.mockResolvedValueOnce([]).mockResolvedValueOnce([]).mockResolvedValueOnce([row(2, 2)]);
+    queryRaw
+      .mockResolvedValueOnce([{ id: 3n }, { id: 2n }, { id: 1n }])
+      .mockResolvedValueOnce([{ id: 3n }, { id: 2n }, { id: 1n }])
+      .mockResolvedValueOnce([{ id: 2n }, { id: 1n }, { id: 0n }]);
+    const page = await service.getTimeline(5, { limit: '2' });
+    expect(queryRaw).toHaveBeenCalledTimes(3);
+    expect(page.items.map((i) => i.id)).toEqual([2]);
+    expect(page.nextCursor).toBe(encodeCursor({ createdAt: at(2), id: 2 }));
   });
 
   it('returns the item shape only and a nextCursor of the last returned item when more rows exist', async () => {

@@ -23,11 +23,16 @@ export interface TimelineQuery {
   limit?: unknown;
 }
 
-const MAX_STORED_MS = Date.UTC(9999, 11, 31, 23, 59, 59, 999); // 4-digit years keep text order = time order
+// 4-digit years keep text order = time order; toISOString() switches to a signed 6-digit year outside 0000-9999.
+const MAX_STORED_MS = Date.UTC(9999, 11, 31, 23, 59, 59, 999);
+const MIN_STORED_MS = Date.parse('0000-01-01T00:00:00.000Z'); // Date.UTC(0, ...) would mean 1900
+/** Re-reads of a page whose tweets were all deleted between the id query and the hydration. */
+const MAX_PAGE_RETRIES = 3;
 
-/** Text form Prisma stores for a DateTime in SQLite; years beyond 9999 are clamped (no tweet can exist there). */
+/** Text form Prisma stores for a DateTime in SQLite; years outside 0000-9999 are clamped (no tweet can exist there). */
 export function toStoredDateTime(date: Date): string {
-  return new Date(Math.min(date.getTime(), MAX_STORED_MS)).toISOString().replace('Z', '+00:00');
+  const ms = Math.min(Math.max(date.getTime(), MIN_STORED_MS), MAX_STORED_MS);
+  return new Date(ms).toISOString().replace('Z', '+00:00');
 }
 
 @Injectable()
@@ -38,13 +43,13 @@ export class TimelineService {
   async getTimeline(viewerId: number, query: TimelineQuery): Promise<TimelinePage> {
     const limit = parseLimit(query.limit);
     const cursor = parseCursor(query.cursor);
-    return this.loadPage(viewerId, limit, cursor, 1);
+    return this.loadPage(viewerId, limit, cursor, MAX_PAGE_RETRIES);
   }
 
   /**
    * The page is read in two steps (ids, then rows), so a tweet deleted in between must neither leak
    * the limit+1 row into the page nor hide that more pages exist: `hasMore` comes from the ids, the
-   * extra row is never hydrated, and a page whose tweets all vanished is read again once.
+   * extra row is never hydrated, and a page whose tweets all vanished is read again (bounded).
    */
   private async loadPage(
     viewerId: number,
