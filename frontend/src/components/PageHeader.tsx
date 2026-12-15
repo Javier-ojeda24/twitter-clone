@@ -12,7 +12,7 @@ export function PageHeader({ title, heading = false, back = false }: { title: st
   return (
     <div className="sticky top-0 z-10 flex h-14 items-center gap-4 border-b border-line bg-bg/80 px-4 backdrop-blur-md">
       {/* < 640 top bar: the signed-in avatar (decorative, the Profile link is in the bottom bar) */}
-      {!back && user && <Avatar username={user.username} name={user.name} size="sm" decorative className="size-8 text-xs sm:hidden" />}
+      {!back && user && <Avatar username={user.username} name={user.name} size="sm" avatarUrl={user.avatarUrl} decorative className="size-8 text-xs sm:hidden" />}
       {back && (
         <button
           type="button"

@@ -72,7 +72,7 @@ export function AccountMenu() {
         onClick={() => setOpen((o) => !o)}
         className="flex w-full items-center gap-3 rounded-full p-3 text-left hover:bg-sunken"
       >
-        <Avatar username={user.username} name={user.name} size="sm" decorative />
+        <Avatar username={user.username} name={user.name} size="sm" avatarUrl={user.avatarUrl} decorative />
         <span className="hidden min-w-0 flex-1 xl:block">
           <span className="block truncate text-[15px] font-bold leading-5">{user.name}</span>
           <span className="block truncate text-[15px] leading-5 text-muted">@{user.username}</span>

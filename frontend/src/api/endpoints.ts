@@ -1,18 +1,19 @@
 import { request } from './client'
 
-export type User = { id: number; email?: string; username: string; name: string; bio: string | null; createdAt: string }
+export type User = { id: number; email?: string; username: string; name: string; bio: string | null; createdAt: string; avatarUrl: string | null }
 export type Profile = Omit<User, 'email'> & { followersCount?: number; followingCount?: number; isFollowing?: boolean }
 export type Tweet = {
   id: number
   content: string
   createdAt: string
-  author: { id: number; username: string; name: string }
+  author: { id: number; username: string; name: string; avatarUrl: string | null }
+  imageUrl: string | null
   likesCount: number
   likedByMe: boolean
 }
 export type TimelinePage = { items: Tweet[]; nextCursor: string | null }
-export type UserHit = { id: number; username: string; name: string; bio: string | null }
-export type FollowPage = { items: { id: number; username: string }[]; nextCursor: string | null }
+export type UserHit = { id: number; username: string; name: string; bio: string | null; avatarUrl: string | null }
+export type FollowPage = { items: { id: number; username: string; avatarUrl?: string | null }[]; nextCursor: string | null }
 
 export const api = {
   me: () => request<User>('GET', '/auth/me', { expect401: true }),
@@ -30,7 +31,19 @@ export const api = {
       'GET',
       `/users/${encodeURIComponent(username)}/following?limit=50${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
     ),
-  createTweet: (content: string) => request<Tweet>('POST', '/tweets', { body: { content } }),
+  createTweet: (content: string, image?: File | null) => {
+    if (!image) return request<Tweet>('POST', '/tweets', { body: { content } })
+    const form = new FormData()
+    form.append('content', content)
+    form.append('image', image)
+    return request<Tweet>('POST', '/tweets', { body: form })
+  },
+  uploadAvatar: (file: File) => {
+    const form = new FormData()
+    form.append('avatar', file)
+    return request<User>('PUT', '/users/me/avatar', { body: form })
+  },
+  deleteAvatar: () => request<User>('DELETE', '/users/me/avatar'),
   deleteTweet: (id: number) => request('DELETE', `/tweets/${id}`),
   timeline: (cursor?: string | null) =>
     request<TimelinePage>('GET', `/timeline${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`),

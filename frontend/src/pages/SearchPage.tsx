@@ -73,7 +73,7 @@ export function SearchPage() {
         <ul aria-label="Search results">
           {hits.map((u) => (
             <li key={u.id} className="flex gap-3 border-b border-line px-4 py-3 hover:bg-hover">
-              <Avatar username={u.username} name={u.name} size="sm" decorative />
+              <Avatar username={u.username} name={u.name} size="sm" avatarUrl={u.avatarUrl} decorative />
               <div className="min-w-0 flex-1">
                 <Link to={`/u/${u.username}`} className="block min-w-0 text-[15px] leading-5 hover:underline">
                   <span className="break-words font-bold text-fg">{u.name}</span>

@@ -14,6 +14,11 @@ export default defineConfig({
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/api/, ''),
       },
+      // Uploaded images (S24) are served by the backend under /media/<name>: same origin, prefix kept (no rewrite).
+      '/media': {
+        target: process.env.BACKEND_URL ?? 'http://localhost:3000',
+        changeOrigin: true,
+      },
     },
   },
   test: {

@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Link } from 'react-router'
 import type { Tweet } from '../api/endpoints'
 import { formatAge } from '../lib/time'
@@ -11,7 +12,7 @@ export function TweetItem({ tweet, mine, onToggleLike, onDelete }: { tweet: Twee
   const { author } = tweet
   return (
     <li className="flex gap-3 border-b border-line px-4 py-3 hover:bg-hover">
-      <Avatar username={author.username} name={author.name} size="sm" decorative />
+      <Avatar username={author.username} name={author.name} size="sm" avatarUrl={author.avatarUrl} decorative />
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-baseline gap-x-1 text-[15px] leading-5">
           <Link to={`/u/${author.username}`} className="min-w-0 break-words font-bold text-fg hover:underline">
@@ -24,6 +25,7 @@ export function TweetItem({ tweet, mine, onToggleLike, onDelete }: { tweet: Twee
         </div>
         {/* Plain text child only: React escapes it. Never use dangerouslySetInnerHTML (content is stored raw). */}
         <p className="mt-0.5 whitespace-pre-wrap break-words text-[15px] leading-5 text-fg">{tweet.content}</p>
+        {tweet.imageUrl && <TweetImage src={tweet.imageUrl} authorName={author.name} />}
         <TweetActions>
           <button
             type="button"
@@ -45,5 +47,23 @@ export function TweetItem({ tweet, mine, onToggleLike, onDelete }: { tweet: Twee
         </TweetActions>
       </div>
     </li>
+  )
+}
+
+/** Fixed 16:9 box (no layout shift while loading), capped height, cropped with object-cover. A broken file removes the box. */
+function TweetImage({ src, authorName }: { src: string; authorName: string }) {
+  const [broken, setBroken] = useState(false)
+  if (broken) return null
+  return (
+    <div className="mt-3 aspect-video max-h-[512px] w-full overflow-hidden rounded-2xl border border-line bg-sunken">
+      <img
+        src={src}
+        alt={`Image attached to ${authorName}'s tweet`}
+        loading="lazy"
+        decoding="async"
+        onError={() => setBroken(true)}
+        className="size-full object-cover"
+      />
+    </div>
   )
 }
