@@ -1,6 +1,7 @@
 import { NotFoundException } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PrismaService } from '../prisma/prisma.service.js';
+import type { RealtimeService } from '../realtime/realtime.service.js';
 import { LikesService } from './likes.service.js';
 
 function build() {
@@ -11,7 +12,14 @@ function build() {
     like: { create, deleteMany },
     tweet: { findUnique },
   } as unknown as PrismaService;
-  return { service: new LikesService(prisma), create, deleteMany, findUnique };
+  const realtime = { likeUpdated: vi.fn() };
+  return {
+    service: new LikesService(prisma, realtime as unknown as RealtimeService),
+    create,
+    deleteMany,
+    findUnique,
+    realtime,
+  };
 }
 
 describe('LikesService.like', () => {
@@ -63,5 +71,46 @@ describe('LikesService.unlike', () => {
     ctx.findUnique.mockResolvedValue(null);
     await expect(ctx.service.unlike(1, 9)).rejects.toThrow(new NotFoundException({ message: 'Tweet not found' }));
     expect(ctx.deleteMany).not.toHaveBeenCalled();
+  });
+});
+
+describe('LikesService realtime publishing', () => {
+  let ctx: ReturnType<typeof build>;
+  beforeEach(() => {
+    ctx = build();
+  });
+
+  it('publishes like.updated for a new like', async () => {
+    await ctx.service.like(1, 9);
+    expect(ctx.realtime.likeUpdated).toHaveBeenCalledTimes(1);
+    expect(ctx.realtime.likeUpdated).toHaveBeenCalledWith(9);
+  });
+
+  it('publishes nothing for an already-liked tweet, an unknown tweet or a failure', async () => {
+    for (const error of [{ code: 'P2002' }, { code: 'P2003' }, new Error('boom')]) {
+      ctx.create.mockRejectedValueOnce(error);
+      await ctx.service.like(1, 9).catch(() => undefined);
+    }
+    expect(ctx.realtime.likeUpdated).not.toHaveBeenCalled();
+  });
+
+  it('publishes like.updated when an unlike removed a row, nothing when it removed none', async () => {
+    await ctx.service.unlike(1, 9);
+    expect(ctx.realtime.likeUpdated).toHaveBeenCalledWith(9);
+
+    ctx.realtime.likeUpdated.mockClear();
+    ctx.deleteMany.mockResolvedValue({ count: 0 });
+    await ctx.service.unlike(1, 9);
+    ctx.findUnique.mockResolvedValue(null);
+    await ctx.service.unlike(1, 9).catch(() => undefined);
+    expect(ctx.realtime.likeUpdated).not.toHaveBeenCalled();
+  });
+
+  it('a throwing publisher never fails like or unlike', async () => {
+    ctx.realtime.likeUpdated.mockImplementation(() => {
+      throw new Error('ws down');
+    });
+    await expect(ctx.service.like(1, 9)).resolves.toBeUndefined();
+    await expect(ctx.service.unlike(1, 9)).resolves.toBeUndefined();
   });
 });

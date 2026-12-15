@@ -6,6 +6,23 @@ import { TweetItem } from '../components/TweetItem'
 import { Button, EmptyState, ErrorMessage, Skeleton } from '../components/ui'
 import { useTimeline } from '../lib/useTimeline'
 
+/** Live region always mounted (so the text is announced when it appears); in normal flow: it never shifts the sticky header or the bottom bar. */
+function NewTweetsBanner({ count, onShow }: { count: number; onShow: () => void }) {
+  return (
+    <div role="status" aria-live="polite" aria-label="New tweets">
+      {count > 0 && (
+        <button
+          type="button"
+          onClick={onShow}
+          className="min-h-11 w-full border-b border-line bg-bg px-4 py-3 text-[15px] text-accent hover:bg-hover"
+        >
+          Show {count > 50 ? '50+' : count} new {count === 1 ? 'tweet' : 'tweets'}
+        </button>
+      )}
+    </div>
+  )
+}
+
 export function HomePage() {
   const { user } = useAuth()
   const timeline = useTimeline()
@@ -19,6 +36,13 @@ export function HomePage() {
       <PageHeader title="Home" heading />
       <ComposeTweet focusKey={focusKey} onPosted={timeline.prepend} />
       <section>
+        <NewTweetsBanner
+          count={timeline.pending.length}
+          onShow={() => {
+            timeline.showPending()
+            window.scrollTo?.({ top: 0 })
+          }}
+        />
         {error && (
           <div className="border-b border-line p-4">
             <ErrorMessage>{error}</ErrorMessage>

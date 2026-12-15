@@ -15,12 +15,14 @@ import {
 } from '../../test/helpers/test-database.js';
 import { MediaService } from '../media/media.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import type { RealtimeService } from '../realtime/realtime.service.js';
 import { TweetsService } from './tweets.service.js';
 
 describe('TweetsService', () => {
   let database: TestDatabase;
   let prisma: PrismaService;
   let service: TweetsService;
+  const realtime = { tweetCreated: vi.fn(), tweetDeleted: vi.fn(), likeUpdated: vi.fn() };
   let aliceId: number;
   let bobId: number;
 
@@ -30,13 +32,14 @@ describe('TweetsService', () => {
       getOrThrow: () => database.url,
     } as unknown as ConfigService);
     await prisma.onModuleInit();
-    service = new TweetsService(prisma, { save: vi.fn(), remove: vi.fn() } as unknown as MediaService);
+    service = new TweetsService(prisma, { save: vi.fn(), remove: vi.fn() } as unknown as MediaService, realtime as unknown as RealtimeService);
   });
   afterAll(async () => {
     await prisma.onModuleDestroy();
     database.cleanup();
   });
   beforeEach(async () => {
+    vi.clearAllMocks();
     await prisma.tweet.deleteMany();
     await prisma.user.deleteMany();
     const mk = (n: string) =>
@@ -90,7 +93,7 @@ describe('TweetsService', () => {
     const image = { buffer: Buffer.alloc(4), size: 4 };
     const build = (save: () => Promise<string>) => {
       const media = { save: vi.fn(save), remove: vi.fn() };
-      return { media, svc: new TweetsService(prisma, media as unknown as MediaService) };
+      return { media, svc: new TweetsService(prisma, media as unknown as MediaService, realtime as unknown as RealtimeService) };
     };
 
     it('stores the saved name and returns its public url', async () => {
@@ -179,6 +182,48 @@ describe('TweetsService', () => {
         find.mockRestore();
       }
       expect(await prisma.tweet.count()).toBe(0);
+    });
+  });
+
+  describe('realtime publishing', () => {
+    it('publishes tweet.created with the created view after the insert', async () => {
+      const view = await service.create(aliceId, { content: 'hello' });
+      expect(realtime.tweetCreated).toHaveBeenCalledTimes(1);
+      expect(realtime.tweetCreated).toHaveBeenCalledWith(aliceId, view);
+      expect(await prisma.tweet.count()).toBe(1);
+    });
+
+    it('publishes nothing when the insert fails', async () => {
+      const create = vi.spyOn(prisma.tweet, 'create').mockRejectedValueOnce(new Error('db'));
+      try {
+        await expect(service.create(aliceId, { content: 'x' })).rejects.toThrow('db');
+      } finally {
+        create.mockRestore();
+      }
+      expect(realtime.tweetCreated).not.toHaveBeenCalled();
+    });
+
+    it('a throwing publisher does not fail create or remove', async () => {
+      realtime.tweetCreated.mockImplementationOnce(() => {
+        throw new Error('ws down');
+      });
+      const view = await service.create(aliceId, { content: 'x' });
+      realtime.tweetDeleted.mockImplementationOnce(() => {
+        throw new Error('ws down');
+      });
+      await expect(service.remove(aliceId, view.id)).resolves.toBeUndefined();
+    });
+
+    it('publishes tweet.deleted only when a row was really deleted', async () => {
+      const mine = await prisma.tweet.create({ data: { authorId: aliceId, content: 'mine' } });
+      await service.remove(aliceId, mine.id);
+      expect(realtime.tweetDeleted).toHaveBeenCalledWith(aliceId, mine.id);
+
+      realtime.tweetDeleted.mockClear();
+      await expect(service.remove(aliceId, mine.id)).rejects.toThrow(NotFoundException);
+      const theirs = await prisma.tweet.create({ data: { authorId: bobId, content: 'theirs' } });
+      await expect(service.remove(aliceId, theirs.id)).rejects.toThrow(ForbiddenException);
+      expect(realtime.tweetDeleted).not.toHaveBeenCalled();
     });
   });
 });
