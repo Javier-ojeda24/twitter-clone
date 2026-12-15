@@ -276,3 +276,50 @@ describe('own profile photo', () => {
     expect(screen.queryByRole('button', { name: 'Remove photo' })).not.toBeInTheDocument()
   })
 })
+
+describe('compose image object URLs under StrictMode (state updaters may run twice)', () => {
+  async function renderStrict() {
+    const { render } = await import('@testing-library/react')
+    const { StrictMode } = await import('react')
+    const { MemoryRouter } = await import('react-router')
+    const { default: App } = await import('./App')
+    return render(
+      <StrictMode>
+        <MemoryRouter initialEntries={['/']}>
+          <App />
+        </MemoryRouter>
+      </StrictMode>,
+    )
+  }
+  const created = () => Array.from({ length: urlCount }, (_, i) => `blob:mock-${i + 1}`)
+
+  it('revokes every object URL it creates when the image is replaced and then removed', async () => {
+    mockApi({ 'GET /auth/me': me, 'GET /timeline': emptyTimeline })
+    await renderStrict()
+    await screen.findByLabelText('Tweet text')
+    await userEvent.upload(fileInput(), png('a.png'))
+    await userEvent.upload(fileInput(), png('b.png'))
+    await userEvent.click(screen.getByRole('button', { name: 'Remove image' }))
+    const revoked = revoke.mock.calls.map((call) => call[0])
+    expect(created().length).toBeGreaterThan(0)
+    expect(revoked.sort()).toEqual(created().sort())
+  })
+
+  it('revokes every object URL it creates on unmount', async () => {
+    mockApi({ 'GET /auth/me': me, 'GET /timeline': emptyTimeline })
+    const { unmount } = await renderStrict()
+    await screen.findByLabelText('Tweet text')
+    await userEvent.upload(fileInput(), png('a.png'))
+    unmount()
+    expect(revoke.mock.calls.map((call) => call[0]).sort()).toEqual(created().sort())
+  })
+
+  it('creates exactly one object URL per chosen file', async () => {
+    mockApi({ 'GET /auth/me': me, 'GET /timeline': emptyTimeline })
+    await renderStrict()
+    await screen.findByLabelText('Tweet text')
+    await userEvent.upload(fileInput(), png('a.png'))
+    await userEvent.upload(fileInput(), png('b.png'))
+    expect(urlCount).toBe(2)
+  })
+})

@@ -63,10 +63,14 @@ export function ComposeTweet({ onPosted, focusKey }: { onPosted: (tweet: Tweet) 
     if (el.scrollHeight > 0) el.style.height = `${el.scrollHeight}px`
   }, [text])
 
-  // Object URLs live outside React's GC: revoke the current one when it is replaced/removed and on unmount.
-  useEffect(() => {
-    previewUrl.current = image?.url ?? null
-  }, [image])
+  // Object URLs live outside React's GC. Side effects (create/revoke) must NOT run inside a state
+  // updater: React may call updaters twice (StrictMode), which would create a URL that is never stored.
+  // previewUrl always holds the URL of the image currently in state; replaceImage is the only writer.
+  function replaceImage(next: { file: File; url: string } | null) {
+    if (previewUrl.current) URL.revokeObjectURL(previewUrl.current)
+    previewUrl.current = next?.url ?? null
+    setImage(next)
+  }
   useEffect(
     () => () => {
       if (previewUrl.current) URL.revokeObjectURL(previewUrl.current)
@@ -75,11 +79,7 @@ export function ComposeTweet({ onPosted, focusKey }: { onPosted: (tweet: Tweet) 
   )
 
   function clearImage() {
-    setImage((prev) => {
-      if (prev) URL.revokeObjectURL(prev.url)
-      return null
-    })
-    previewUrl.current = null
+    replaceImage(null)
   }
 
   function pick(e: ChangeEvent<HTMLInputElement>) {
@@ -92,10 +92,7 @@ export function ComposeTweet({ onPosted, focusKey }: { onPosted: (tweet: Tweet) 
       return
     }
     setError('')
-    setImage((prev) => {
-      if (prev) URL.revokeObjectURL(prev.url)
-      return { file, url: URL.createObjectURL(file) }
-    })
+    replaceImage({ file, url: URL.createObjectURL(file) })
   }
 
   useEffect(() => {
