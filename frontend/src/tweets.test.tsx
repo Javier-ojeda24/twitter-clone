@@ -153,13 +153,13 @@ describe('navigation', () => {
     expect(within(nav).getByRole('link', { name: 'Profile' })).toHaveAttribute('href', '/u/alice')
   })
 
-  it('uses mobile-first layout classes with sm and lg breakpoints', async () => {
+  it('uses mobile-first layout classes with the sm breakpoint', async () => {
     mockApi({ 'GET /auth/me': me })
     renderApp('/')
     await compose()
     const nav = screen.getByRole('navigation', { name: 'Main' })
     expect(nav.className).toMatch(/fixed/)
     expect(nav.className).toMatch(/sm:/)
-    expect(document.body.innerHTML).toMatch(/lg:/)
+    expect(document.body.innerHTML).toMatch(/sm:hidden/) // top-bar avatar and Post FAB exist only below the sm breakpoint
   })
 })

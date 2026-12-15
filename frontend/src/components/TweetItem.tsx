@@ -30,9 +30,11 @@ export function TweetItem({ tweet, mine, onToggleLike, onDelete }: { tweet: Twee
             aria-label={tweet.likedByMe ? 'Unlike' : 'Like'}
             aria-pressed={tweet.likedByMe}
             onClick={onToggleLike}
-            className={`inline-flex min-h-11 items-center gap-1.5 rounded-full px-2 text-sm tabular-nums hover:bg-hover ${tweet.likedByMe ? 'text-danger' : 'text-muted hover:text-danger'}`}
+            className={`group inline-flex min-h-11 items-center gap-0.5 rounded-full pr-2 text-[13px] tabular-nums ${tweet.likedByMe ? 'text-like' : 'text-muted hover:text-like'}`}
           >
-            <Icon name="heart" className={`size-[18px] ${tweet.likedByMe ? 'fill-current' : ''}`} />
+            <span className="inline-flex size-9 items-center justify-center rounded-full transition-colors group-hover:bg-like/10">
+              <Icon name="heart" className={`size-[18px] ${tweet.likedByMe ? 'fill-current' : ''}`} />
+            </span>
             <span>{tweet.likesCount}</span>
           </button>
           {mine && (

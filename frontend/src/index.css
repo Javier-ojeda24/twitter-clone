@@ -16,7 +16,7 @@
   --surface: light-dark(#ffffff, #000000); /* rows, bars */
   --surface-raised: light-dark(#ffffff, #16181c); /* inputs, menus */
   --surface-sunken: light-dark(#eff3f4, #16181c); /* skeletons, wells, secondary hover */
-  --surface-hover: light-dark(#f7f9f9, #080808); /* row hover */
+  --surface-hover: light-dark(#f7f9f9, rgb(255 255 255 / 0.03)); /* row hover */
   --border: light-dark(#eff3f4, #2f3336); /* hairlines (decorative) */
   --border-strong: light-dark(#7a8793, #6b7882); /* control boundaries (>= 3:1) */
 
@@ -27,8 +27,8 @@
   /* Accent blue: links, focus, active; --accent-fill is the button fill (white text >= 4.5:1) */
   --accent: light-dark(#0f73bf, #1d9bf0);
   --accent-hover: light-dark(#0b5c9c, #4db3f5);
-  --accent-fill: #0f73bf;
-  --accent-fill-hover: #0d66aa;
+  --accent-fill: #1479c6; /* X-like blue, darkened just enough for white text >= 4.5:1 */
+  --accent-fill-hover: #1169b0;
   --accent-contrast: #ffffff; /* text on --accent-fill */
   --accent-soft: light-dark(#e8f5fd, #0a2233); /* tinted backgrounds */
   --accent-soft-text: light-dark(#0a5a94, #8ecdf8); /* text on --accent-soft */
@@ -44,6 +44,7 @@
   --success: light-dark(#007a52, #00ba7c);
   --success-soft: light-dark(#e6f7f0, #06251a);
   --warning: light-dark(#946200, #ffd400);
+  --like: light-dark(#d9136a, #f91880); /* heart: >= 4.5:1 on both surfaces */
 
   /* Focus ring */
   --ring: light-dark(#0f73bf, #1d9bf0);
@@ -86,6 +87,7 @@
   --color-success: var(--success);
   --color-success-soft: var(--success-soft);
   --color-warning: var(--warning);
+  --color-like: var(--like);
   --color-ring: var(--ring);
 
   /* System font stack only: no webfonts, no network */

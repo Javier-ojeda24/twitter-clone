@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { signIn, uniqueUser } from './helpers'
 
-// S5: mobile < 640 (bottom tab bar), tablet 640-1024 (icon rail), desktop >= 1024 (labelled rail). Tailwind sm = 640, lg = 1024.
+// S5 + S22: mobile < 640 (bottom icon bar), 640-1279 icon rail (88px), >= 1280 labelled rail (275px); right column (350px) from 1000px.
 const WIDTHS = [360, 639, 640, 768, 1023, 1024, 1280]
 const HEIGHT = 800
 const SHOTS = [360, 768, 1280]
@@ -48,7 +48,7 @@ for (const route of ['home', 'profile'] as const) {
           await expect(nav.getByRole('button', { name: 'Log out' })).toBeVisible()
           await expect(page.getByRole('button', { name: /^Account menu/ })).toBeHidden()
         } else {
-          // left rail: sticky, full height, to the left of the centre column; icon-only below lg, with labels from lg
+          // left rail: sticky, full height, to the left of the centre column; icon-only below 1280, with labels from 1280
           const rail = page.getByRole('banner')
           const railBox = (await rail.boundingBox())!
           expect(railBox.y).toBeCloseTo(0, 0)
@@ -57,7 +57,7 @@ for (const route of ['home', 'profile'] as const) {
           await expect(page.getByRole('link', { name: 'Twitter Clone' })).toBeVisible()
           await expect(page.getByRole('link', { name: 'Post' })).toBeVisible()
           const homeWidth = (await nav.getByRole('link', { name: 'Home' }).boundingBox())!.width
-          if (width >= 1024) expect(homeWidth).toBeGreaterThan(100)
+          if (width >= 1280) expect(homeWidth).toBeGreaterThan(100)
           else expect(homeWidth).toBeLessThan(80)
           await page.getByRole('button', { name: /^Account menu/ }).click()
           await expect(page.getByRole('menuitem', { name: 'Log out' })).toBeVisible()
@@ -65,10 +65,10 @@ for (const route of ['home', 'profile'] as const) {
           await page.keyboard.press('Escape')
         }
 
-        // Centre column: max 600px; from 640 the icon rail (72px) sits beside it (568 at exactly 640); from 1024 the rail is 275px
+        // Centre column: max 600px, shrinks when rail (88 / 275px from 1280) and right column (350px from 1000) need the room
         const w = await mainWidth(page)
         if (width < 640) expect(w).toBe(Math.min(600, width))
-        else expect(w).toBe(Math.min(600, width - 72 - (width >= 1024 ? 203 : 0)))
+        else expect(w).toBe(Math.min(600, width - (width >= 1280 ? 275 : 88) - (width >= 1000 ? 350 : 0)))
 
         if (SHOTS.includes(width)) await page.screenshot({ path: `test-results/shots/${route}-${width}.png`, fullPage: true })
       })
@@ -76,12 +76,12 @@ for (const route of ['home', 'profile'] as const) {
   })
 }
 
-test('left rail grows labels at the lg (1024) breakpoint', async ({ page }, info) => {
+test('left rail grows labels at the xl (1280) breakpoint', async ({ page }, info) => {
   await signIn(page, uniqueUser(info, 'lg'))
-  await page.setViewportSize({ width: 1023, height: HEIGHT })
+  await page.setViewportSize({ width: 1279, height: HEIGHT })
   const railWidth = async () => (await page.getByRole('banner').boundingBox())!.width
-  expect(await railWidth()).toBe(72)
-  await page.setViewportSize({ width: 1024, height: HEIGHT })
+  expect(await railWidth()).toBe(88)
+  await page.setViewportSize({ width: 1280, height: HEIGHT })
   await expect.poll(railWidth).toBe(275)
 })
 
