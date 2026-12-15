@@ -1,12 +1,14 @@
 import {
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { mediaUrl } from '../media/media-url.js';
 import { MediaService } from '../media/media.service.js';
 import type { UploadedImage } from '../media/uploaded-image.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { RealtimeService } from '../realtime/realtime.service.js';
 import { CreateTweetDto } from './dto/create-tweet.dto.js';
 
 export interface TweetView {
@@ -21,9 +23,12 @@ export interface TweetView {
 
 @Injectable()
 export class TweetsService {
+  private readonly logger = new Logger(TweetsService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly media: MediaService,
+    private readonly realtime: RealtimeService,
   ) {}
 
   /** The author always comes from the session user, never from the request body. */
@@ -42,7 +47,7 @@ export class TweetsService {
         },
       });
       // A brand-new tweet has no likes yet.
-      return {
+      const view: TweetView = {
         id: tweet.id,
         content: tweet.content,
         createdAt: tweet.createdAt,
@@ -56,6 +61,8 @@ export class TweetsService {
         likesCount: 0,
         likedByMe: false,
       };
+      this.publish(() => this.realtime.tweetCreated(authorId, view));
+      return view;
     } catch (error) {
       await this.media.remove(imageFile);
       throw error;
@@ -86,5 +93,15 @@ export class TweetsService {
     }
     // Only the request that actually deleted the row removes the file.
     await this.media.remove(tweet.imageFile);
+    this.publish(() => this.realtime.tweetDeleted(userId, tweetId));
+  }
+
+  /** Publishing is best effort: it can never make the request fail. */
+  private publish(emit: () => void): void {
+    try {
+      emit();
+    } catch (error) {
+      this.logger.warn(`realtime publish failed: ${String(error)}`);
+    }
   }
 }

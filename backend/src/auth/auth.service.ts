@@ -11,6 +11,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { LoginDto } from './dto/login.dto.js';
 import { RegisterDto } from './dto/register.dto.js';
 import { PasswordService } from './password.service.js';
+import { SessionEvents } from './session-events.js';
 
 export interface PublicUser {
   id: number;
@@ -27,7 +28,7 @@ const UNIQUE_VIOLATION = 'P2002';
 /** Sessions last 24 hours (user decision L8). */
 export const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
 
-const sha256Hex = (value: string): string => createHash('sha256').update(value).digest('hex');
+export const sha256Hex = (value: string): string => createHash('sha256').update(value).digest('hex');
 
 export const toPublicUser = (user: User): PublicUser => ({
   id: user.id,
@@ -46,6 +47,7 @@ export class AuthService implements OnModuleInit {
   constructor(
     private readonly prisma: PrismaService,
     private readonly passwords: PasswordService,
+    private readonly sessionEvents: SessionEvents = new SessionEvents(),
   ) {}
 
   async register(dto: RegisterDto): Promise<PublicUser> {
@@ -99,6 +101,11 @@ export class AuthService implements OnModuleInit {
 
   /** The user owning a live session for this raw token, or null (expired sessions are purged). */
   async authenticate(token: string): Promise<PublicUser | null> {
+    return (await this.findSession(token))?.user ?? null;
+  }
+
+  /** Like authenticate, but also returns when the session expires (used by the WebSocket handshake). */
+  async findSession(token: string): Promise<{ user: PublicUser; expiresAt: Date } | null> {
     const session = await this.prisma.session.findUnique({
       where: { tokenHash: sha256Hex(token) },
       include: { user: true },
@@ -110,11 +117,13 @@ export class AuthService implements OnModuleInit {
       await this.prisma.session.deleteMany({ where: { id: session.id } });
       return null;
     }
-    return toPublicUser(session.user);
+    return { user: toPublicUser(session.user), expiresAt: session.expiresAt };
   }
 
   async logout(token: string): Promise<void> {
-    await this.prisma.session.deleteMany({ where: { tokenHash: sha256Hex(token) } });
+    const tokenHash = sha256Hex(token);
+    await this.prisma.session.deleteMany({ where: { tokenHash } });
+    this.sessionEvents.emitLogout(tokenHash);
   }
 
   /** Warms the dummy hash so the first unknown-user login is not slower than later ones. */
