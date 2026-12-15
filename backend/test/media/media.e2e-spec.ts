@@ -281,6 +281,16 @@ describe('image uploads (e2e)', () => {
       expect((await http().get(first)).status).toBe(404);
     });
 
+    it('400 for an unknown text field (like POST /tweets); the previous avatar and file stay', async () => {
+      const first = urlOf(await putAvatar(aliceCookie, png()));
+      const res = await putAvatar(aliceCookie, jpeg()).field('name', 'hacked');
+      expect(res.status).toBe(400);
+      expect(files()).toEqual([stored(first)]);
+      const me = await http().get('/auth/me').set('Cookie', aliceCookie).expect(200);
+      expect((me.body as { avatarUrl: string; name: string }).avatarUrl).toBe(first);
+      expect((me.body as { name: string }).name).toBe('Alice');
+    });
+
     it('DELETE 200 returns avatarUrl null, removes the file, and is idempotent', async () => {
       await putAvatar(aliceCookie, png()).expect(200);
       const res = await delAvatar(aliceCookie);

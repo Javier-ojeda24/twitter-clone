@@ -18,6 +18,7 @@ import { ImageInterceptor } from '../media/image-upload.interceptor.js';
 import type { UploadedImage } from '../media/uploaded-image.js';
 import { SessionGuard } from '../auth/session.guard.js';
 import { UpdateProfileDto } from './dto/update-profile.dto.js';
+import { UploadAvatarDto } from './dto/upload-avatar.dto.js';
 import { UsersService } from './users.service.js';
 import type { PublicProfile } from './users.service.js';
 
@@ -34,7 +35,11 @@ export class UsersController {
   @Put('me/avatar')
   @UseGuards(SessionGuard)
   @UseInterceptors(ImageInterceptor('avatar'))
-  setAvatar(@CurrentUser() user: PublicUser, @UploadedFile() avatar?: UploadedImage): Promise<PublicUser> {
+  setAvatar(
+    @CurrentUser() user: PublicUser,
+    @Body() _fields: UploadAvatarDto,
+    @UploadedFile() avatar?: UploadedImage,
+  ): Promise<PublicUser> {
     if (!avatar) {
       throw new BadRequestException({ message: 'Avatar file is required' });
     }

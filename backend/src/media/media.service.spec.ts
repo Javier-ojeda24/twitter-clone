@@ -91,3 +91,26 @@ describe('mediaUrl', () => {
     expect(mediaUrl(undefined)).toBeNull();
   });
 });
+
+describe('MediaService.remove logging', () => {
+  it('logs an unexpected unlink failure but stays silent for a file that is already gone', async () => {
+    const { Logger } = await import('@nestjs/common');
+    const { mkdirSync } = await import('node:fs');
+    const { vi } = await import('vitest');
+    const base = mkdtempSync(join(tmpdir(), 'media-log-'));
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    try {
+      const service = new MediaService(base);
+      await service.remove(`${'0'.repeat(32)}.png`);
+      expect(warn).not.toHaveBeenCalled();
+      // A directory with a valid-looking stored name cannot be unlinked: EISDIR/EPERM, not ENOENT.
+      mkdirSync(join(base, `${'1'.repeat(32)}.png`));
+      await service.remove(`${'1'.repeat(32)}.png`);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(String(warn.mock.calls[0][0])).toContain('1'.repeat(32));
+    } finally {
+      warn.mockRestore();
+      rmSync(base, { recursive: true, force: true });
+    }
+  });
+});

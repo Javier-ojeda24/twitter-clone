@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import {
   Inject,
   Injectable,
+  Logger,
   PayloadTooLargeException,
   UnsupportedMediaTypeException,
 } from '@nestjs/common';
@@ -26,6 +27,8 @@ export interface OpenedImage {
 
 @Injectable()
 export class MediaService {
+  private readonly logger = new Logger(MediaService.name);
+
   constructor(@Inject(UPLOAD_DIR) private readonly dir: string) {}
 
   /**
@@ -54,8 +57,12 @@ export class MediaService {
     }
     try {
       await unlink(join(this.dir, name));
-    } catch {
-      // Already gone or not removable: the DB row is the source of truth.
+    } catch (error) {
+      // Already gone is expected (the DB row is the source of truth). Anything else (permissions,
+      // EMFILE, a full disk) would silently leak files, so leave a trace in the log.
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+        this.logger.warn(`Could not remove stored image ${name}: ${(error as Error).message}`);
+      }
     }
   }
 
