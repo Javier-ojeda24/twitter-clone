@@ -17,7 +17,7 @@ export function Avatar({
   className?: string
   decorative?: boolean
 }) {
-  const sizes = { sm: 'size-10 text-sm', md: 'size-12 text-base', lg: 'size-20 text-3xl sm:size-28 sm:text-4xl' }
+  const sizes = { sm: 'size-10 text-sm', md: 'size-12 text-base', lg: 'size-[72px] text-3xl sm:size-32 sm:text-5xl' }
   return (
     <span
       {...(decorative ? { 'aria-hidden': true } : { role: 'img', 'aria-label': `Avatar of ${username}` })}

@@ -1,8 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
 import { apiSession, followViaApi, registerViaApi, signIn, tweetViaApi, uniqueUser } from './helpers'
 
-// Both themes x 360/768/1280: no horizontal overflow on any screen. Screenshots go to the git-ignored test-results/ for review.
-const WIDTHS = [360, 768, 1280]
+// Both themes x 360/768/1024/1280: no horizontal overflow on any screen. Screenshots go to the git-ignored test-results/ for review.
+const WIDTHS = [360, 768, 1024, 1280]
 const THEMES = ['light', 'dark'] as const
 
 async function expectNoHorizontalOverflow(page: Page) {

@@ -73,9 +73,9 @@ function ProfileSkeleton() {
   return (
     <div role="status" className="border-b border-line">
       <span className="sr-only">Loading profile…</span>
-      <Skeleton className="h-28 rounded-none sm:h-40" />
+      <Skeleton className="h-28 rounded-none sm:h-[200px]" />
       <div className="space-y-3 px-4 pb-6">
-        <Skeleton className="-mt-10 size-20 rounded-full border-4 border-bg sm:-mt-14 sm:size-28" />
+        <Skeleton className="-mt-9 size-[72px] rounded-full border-4 border-bg sm:-mt-16 sm:size-32" />
         <Skeleton className="h-6 w-48" />
         <Skeleton className="h-4 w-32" />
         <Skeleton className="h-4 w-full" />
@@ -91,10 +91,10 @@ function ProfileView({ profile, own, onProfile }: { profile: Profile; own: boole
 
   return (
     <article className="border-b border-line">
-      <div aria-hidden="true" className="h-28 bg-linear-to-br from-accent-soft to-sunken sm:h-40" />
+      <div aria-hidden="true" className="h-28 bg-sunken sm:h-[200px]" />
       <div className="space-y-3 px-4 pb-4">
       <div className="flex items-start justify-between gap-3">
-        <Avatar username={profile.username} name={profile.name} size="lg" className="-mt-10 ring-4 ring-bg sm:-mt-14" />
+        <Avatar username={profile.username} name={profile.name} size="lg" className="-mt-9 ring-4 ring-bg sm:-mt-16" />
         <div className="pt-3">
           {own ? (
             !editing && (

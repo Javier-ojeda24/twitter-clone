@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { api, type UserHit } from '../api/endpoints'
 import { Avatar } from '../components/Avatar'
 import { Icon } from '../components/Icon'
@@ -10,7 +10,9 @@ const DEBOUNCE_MS = 300
 const MAX_QUERY = 50
 
 export function SearchPage() {
-  const [text, setText] = useState('')
+  // The right-column search box opens /search?q=...: that value is the initial text (read once, like a default value).
+  const [params] = useSearchParams()
+  const [text, setText] = useState(() => (params.get('q') ?? '').slice(0, MAX_QUERY))
   // The answer is stored with the query it belongs to: a different (or blank) query simply shows nothing.
   const [result, setResult] = useState<{ q: string; hits: UserHit[] | null; error: string } | null>(null)
   const q = text.trim()
@@ -53,7 +55,7 @@ export function SearchPage() {
             autoComplete="off"
             maxLength={MAX_QUERY}
             placeholder="Search by name or username"
-            className={`${inputClass} pl-11`}
+            className={`${inputClass} rounded-full pl-11`}
             value={text}
             onChange={(e) => setText(e.target.value)}
           />

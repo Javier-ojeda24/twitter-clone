@@ -16,7 +16,7 @@ function Counter({ remaining }: { remaining: number }) {
   const stroke = { ok: 'text-accent', warning: 'text-warning', danger: 'text-danger' }[state]
   return (
     <div className="flex items-center gap-2">
-      <svg aria-hidden="true" viewBox="0 0 24 24" className={`size-6 -rotate-90 ${stroke}`}>
+      <svg aria-hidden="true" viewBox="0 0 24 24" className={`size-[30px] -rotate-90 ${stroke}`}>
         <circle cx="12" cy="12" r={RADIUS} fill="none" stroke="var(--border)" strokeWidth="3" />
         <circle
           cx="12"
@@ -99,7 +99,7 @@ export function ComposeTweet({ onPosted, focusKey }: { onPosted: (tweet: Tweet) 
           aria-describedby="tweet-counter"
         />
         <ErrorMessage>{error}</ErrorMessage>
-        <div className="flex items-center justify-end gap-4 py-2">
+        <div className="flex items-center justify-end gap-3 border-t border-line py-2">
           <Counter remaining={remaining} />
           <Button type="submit" disabled={!valid || busy}>
             Post
