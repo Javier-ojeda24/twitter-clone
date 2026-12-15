@@ -1,10 +1,11 @@
 import { useState, type FormEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { Icon } from './Icon'
+import { RightRailPlaceholders } from './Placeholders'
 
 const MAX_QUERY = 50
 
-/** Right column (>= 1000px): a rounded search box that opens /search?q=... and a static About card. No data, no API calls. */
+/** Right column (>= 1000px): a rounded search box that opens /search?q=... and the About card and decorative placeholder cards. No data, no API calls. */
 export function RightRail() {
   const navigate = useNavigate()
   const onSearchPage = useLocation().pathname === '/search'
@@ -40,6 +41,7 @@ export function RightRail() {
           </div>
         </form>
       )}
+      <RightRailPlaceholders />
       <section className="rounded-2xl border border-line bg-bg p-4">
         <h2 className="text-xl font-extrabold leading-6">About</h2>
         <p className="mt-2 text-[15px] leading-5 text-muted">A small social app for short posts. Posts can be up to 280 characters. Follow people to fill your timeline.</p>

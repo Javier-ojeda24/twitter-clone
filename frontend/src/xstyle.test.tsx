@@ -58,3 +58,54 @@ describe('Post FAB (< 640px)', () => {
     expect(await screen.findByLabelText('Tweet text')).toHaveFocus()
   })
 })
+
+describe('decorative X-style entries (S22/L65)', () => {
+  const rail = ['Explore', 'Notifications', 'Chat', 'Calls', 'Grok', 'History', 'Creator Studio', 'Articles', 'Premium', 'More']
+  const tabs = ['For you', 'Following', 'News', 'Sports', 'Politics']
+  const cards = ['Subscribe to Premium', "Today's News", "What's happening", 'Who to follow']
+
+  async function renderHome() {
+    stubDesktop()
+    const api = mockApi({ 'GET /auth/me': me, 'GET /timeline': { status: 200, body: { items: [], nextCursor: null } } })
+    renderApp('/')
+    await screen.findByLabelText('Tweet text')
+    return api
+  }
+
+  it('are disabled plain elements: not links, buttons, headings of other levels or list items', async () => {
+    await renderHome()
+    for (const text of [...rail, ...tabs, 'Follow']) {
+      const els = screen.getAllByText(text)
+      expect(els.length).toBeGreaterThan(0)
+      for (const el of els) {
+        expect(el.closest('[aria-disabled="true"]')).not.toBeNull()
+        expect(el.closest('a, button, li, [role="status"]')).toBeNull()
+      }
+    }
+    for (const title of cards) {
+      const h = screen.getByRole('heading', { level: 2, name: title })
+      expect(h.closest('[aria-disabled="true"]')).not.toBeNull()
+    }
+    expect(screen.queryByRole('button', { name: /follow/i })).toBeNull()
+    expect(screen.queryAllByRole('listitem')).toHaveLength(0)
+  })
+
+  it('do nothing when clicked: no navigation and no API call', async () => {
+    const api = await renderHome()
+    const before = api.calls.length
+    await userEvent.click(screen.getByText('News'))
+    await userEvent.click(screen.getByText('Notifications'))
+    await userEvent.click(screen.getByText('Subscribe'))
+    expect(api.calls.length).toBe(before)
+    expect(screen.getByRole('heading', { level: 1, name: 'Home' })).toBeInTheDocument()
+  })
+
+  it('leave the real navigation intact (one link each) and show the X logo', async () => {
+    await renderHome()
+    const nav = screen.getByRole('navigation', { name: 'Main' })
+    for (const name of ['Home', 'Search', 'Profile']) expect(within(nav).getAllByRole('link', { name })).toHaveLength(1)
+    expect(screen.getAllByRole('link', { name: 'Post' })).toHaveLength(1)
+    const logo = screen.getByRole('link', { name: 'Twitter Clone' })
+    expect(logo.querySelector('svg path')?.getAttribute('d')).toMatch(/^M18\.244 2\.25/)
+  })
+})

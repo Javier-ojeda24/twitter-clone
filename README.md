@@ -392,6 +392,12 @@ Security notes for the demo setup are in [limitations](#known-trade-offs-and-lim
 6. Real time: open the app in two browsers as two users where one follows the other. A new tweet, a deletion or a like change from the followed user reaches the other tab over one WebSocket (`/api/ws`). New tweets do not jump into the list: a banner "Show N new tweets" appears at the top of the timeline (shows "50+" above 50) and clicking it inserts them. Deleted tweets disappear immediately and like counters update in place. If the connection drops, the client reconnects with backoff (1 s doubling up to 30 s, with jitter) and resyncs the timeline silently.
 7. Light/dark theme toggle and a responsive layout (mobile bottom bar below 640 px, rail on larger screens).
 8. Confirmations: deleting a tweet (Home and profile), removing your photo and logging out (account menu in the rail, Log out button in the mobile bar) each open an accessible modal dialog. Cancel (focused first), Escape or a click on the backdrop close it without sending anything and focus returns to the control you used; Tab stays inside the dialog. While the request runs the confirm button is disabled and shows progress; if it fails the dialog stays open with the error so you can retry.
+9. X-style look: the UI follows the dark x.com home layout (X logo, left rail with a white Post pill, centre column, right column with a rounded search box). The X logo is a trademark of X Corp and is used at the author's request. The font is the system stack that x.com itself falls back to (its own typeface is proprietary).
+10. Decorative placeholders: some elements exist only to match the look of x.com and are **not functional**. They are plain elements marked `aria-disabled="true"` (no link, button or list role), never navigate, never call the API, and show neutral invented text:
+    - Left rail (from 1280 px): Explore, Notifications, Follow, Chat, Calls, Grok, History, Creator Studio, Articles, Premium, More.
+    - Home tabs: For you, Following, News, Sports, Politics. The timeline below is always the same one (your own tweets plus the people you follow), whatever tab looks selected.
+    - Right column (from 1000 px): the cards Subscribe to Premium, Today's News, What's happening and Who to follow, with sample text and sample accounts (`@example_1`, `@example_2`).
+    - The working features are Home, Search, Profile, Post, tweets, likes, follows, real-time updates and the "Show N new tweets" bar.
 
 ## Technical decisions
 
