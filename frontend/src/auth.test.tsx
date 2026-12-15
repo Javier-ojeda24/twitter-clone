@@ -1,6 +1,6 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router'
+import { MemoryRouter, useNavigationType } from 'react-router'
 import { describe, expect, it } from 'vitest'
 import App from './App'
 import { alice, emptyTimeline, mockApi } from './test/api'
@@ -92,8 +92,10 @@ describe('login', () => {
   })
 })
 
+const logoutDialog = () => screen.findByRole('alertdialog', { name: 'Log out?' })
+
 describe('logout', () => {
-  it('POSTs /auth/logout and returns to login', async () => {
+  it('asks for confirmation, then POSTs /auth/logout and returns to login', async () => {
     let logged = true
     const api = mockApi({
       'GET /auth/me': () => (logged ? { status: 200, body: alice } : unauth),
@@ -104,95 +106,129 @@ describe('logout', () => {
     })
     renderApp('/')
     await userEvent.click(await screen.findByRole('button', { name: 'Log out' }))
+    expect(api.of('POST', '/auth/logout')).toHaveLength(0)
+    await userEvent.click(within(await logoutDialog()).getByRole('button', { name: 'Log out' }))
     expect(await screen.findByRole('heading', { name: 'Log in' })).toBeInTheDocument()
     expect(api.of('POST', '/auth/logout')).toHaveLength(1)
     await waitFor(() => expect(api.of('POST', '/auth/logout')[0].init.credentials).toBe('same-origin'))
+    expect(screen.queryByRole('alertdialog')).toBeNull()
   })
 })
 
 describe('logout failure', () => {
-  it('keeps the user signed in and shows an error when POST /auth/logout fails (no unhandled rejection)', async () => {
+  it('keeps the user signed in and the dialog open with the error when POST /auth/logout fails; a retry can succeed', async () => {
+    let fail = true
     const api = mockApi({
-      'GET /auth/me': { status: 200, body: alice },
+      'GET /auth/me': () => (fail ? { status: 200, body: alice } : unauth),
       'GET /timeline': emptyTimeline,
-      'POST /auth/logout': { status: 500, body: { message: 'boom' } },
+      'POST /auth/logout': () => {
+        if (fail) return { status: 500, body: { message: 'boom' } }
+        return { status: 204 }
+      },
     })
     renderApp('/')
     await userEvent.click(await screen.findByRole('button', { name: 'Log out' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('Could not log out. Please try again.')
+    const dialog = await logoutDialog()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Log out' }))
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Could not log out. Please try again.')
     expect(api.of('POST', '/auth/logout')).toHaveLength(1)
-    expect(screen.getByLabelText('Tweet text')).toBeInTheDocument()
+    expect(screen.getByRole('alertdialog', { name: 'Log out?' })).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'Log out' })).toBeEnabled()
     expect(screen.queryByRole('heading', { name: 'Log in' })).toBeNull()
-  })
 
-  it('does not show the stale logout error after the session ended and the user logged in again', async () => {
-    let signedIn = true
-    let profileCalls = 0
-    mockApi({
-      'GET /auth/me': () => (signedIn ? { status: 200, body: alice } : unauth),
-      'GET /timeline': emptyTimeline,
-      'POST /auth/logout': { status: 500, body: { message: 'boom' } },
-      // First visit: the session has expired (401 sends the user to /login); afterwards the profile loads.
-      'GET /users/alice': () => {
-        profileCalls += 1
-        if (profileCalls === 1) {
-          signedIn = false
-          return unauth
-        }
-        return { status: 200, body: { ...alice, followersCount: 0, followingCount: 0, isFollowing: false } }
-      },
-      'POST /auth/login': () => {
-        signedIn = true
-        return { status: 200, body: alice }
-      },
-    })
-    renderApp('/')
-    await userEvent.click(await screen.findByRole('button', { name: 'Log out' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('Could not log out')
-    await userEvent.click(screen.getByRole('link', { name: 'Profile' }))
-    await userEvent.type(await screen.findByLabelText('Email or username'), 'alice')
-    await userEvent.type(screen.getByLabelText('Password'), 'password1')
-    await userEvent.click(screen.getByRole('button', { name: 'Log in' }))
-    expect(await screen.findByRole('button', { name: 'Back' })).toBeInTheDocument()
-    expect(screen.queryByRole('alert')).toBeNull()
+    fail = false
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Log out' }))
+    expect(await screen.findByRole('heading', { name: 'Log in' })).toBeInTheDocument()
+    expect(api.of('POST', '/auth/logout')).toHaveLength(2)
   })
 })
 
-describe('login redirect', () => {
+describe('post-login landing (S27b)', () => {
   const bob = { id: 2, username: 'bob', name: 'Bob Builder', bio: null, createdAt: '2024-06-01T00:00:00.000Z', followersCount: 0, followingCount: 0, isFollowing: false }
   function handlers() {
     let signedIn = false
     return {
       'GET /auth/me': () => (signedIn ? { status: 200, body: alice } : unauth),
+      'GET /timeline': emptyTimeline,
+      'GET /users/bob/tweets': emptyTimeline,
       'POST /auth/login': () => {
         signedIn = true
         return { status: 200, body: alice }
       },
+      'POST /auth/logout': () => {
+        signedIn = false
+        return { status: 204 }
+      },
       'GET /users/bob': { status: 200, body: bob },
+      'GET /users/alice': { status: 200, body: { ...bob, id: 1, username: 'alice', name: 'Alice Doe' } },
+      'GET /users/alice/tweets': emptyTimeline,
     }
+  }
+  function NavType() {
+    return <output data-testid="nav-type">{useNavigationType()}</output>
+  }
+  function renderWith(entries: Parameters<typeof MemoryRouter>[0]['initialEntries']) {
+    return render(
+      <MemoryRouter initialEntries={entries}>
+        <NavType />
+        <App />
+      </MemoryRouter>,
+    )
   }
   async function logIn() {
     await userEvent.type(await screen.findByLabelText('Email or username'), 'alice')
     await userEvent.type(screen.getByLabelText('Password'), 'password1')
     await userEvent.click(screen.getByRole('button', { name: 'Log in' }))
   }
+  const onFeed = async () => {
+    expect(await screen.findByLabelText('Tweet text')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Home' })).toBeInTheDocument()
+  }
 
-  it('returns to the protected page the user came from after logging in', async () => {
+  it('lands on the feed from /login and REPLACES the history entry (Back does not return to the form)', async () => {
     mockApi(handlers())
-    renderApp('/u/bob')
+    renderWith(['/login'])
     await logIn()
-    expect(await screen.findByRole('heading', { name: 'Bob Builder' })).toBeInTheDocument()
+    await onFeed()
+    expect(screen.getByTestId('nav-type')).toHaveTextContent('REPLACE')
+    expect(screen.queryByRole('heading', { name: 'Log in' })).toBeNull()
   })
 
-  it.each(['//evil.example', 'https://evil.example/x', 'u/bob'])('ignores the non-internal redirect %s and goes home', async (from) => {
+  it('opening a protected deep link while logged out goes to /login first, then lands on the feed (not on that page)', async () => {
     mockApi(handlers())
-    render(
-      <MemoryRouter initialEntries={[{ pathname: '/login', state: { from } }]}>
-        <App />
-      </MemoryRouter>,
-    )
+    renderApp('/u/bob')
+    expect(await screen.findByRole('heading', { name: 'Log in' })).toBeInTheDocument()
     await logIn()
-    expect(await screen.findByLabelText('Tweet text')).toBeInTheDocument()
+    await onFeed()
+    expect(screen.queryByRole('heading', { name: 'Bob Builder' })).toBeNull()
+  })
+
+  it('lands on the feed after logging out from a profile and logging in again', async () => {
+    mockApi(handlers())
+    renderApp('/login')
+    await logIn()
+    await onFeed()
+    // open the own profile, log out there, log in again
+    await userEvent.click(screen.getByRole('link', { name: 'Profile' }))
+    expect(await screen.findByRole('heading', { name: 'Alice Doe' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Log out' }))
+    await userEvent.click(within(await logoutDialog()).getByRole('button', { name: 'Log out' }))
+    expect(await screen.findByRole('heading', { name: 'Log in' })).toBeInTheDocument()
+    await logIn()
+    await onFeed()
+  })
+
+  it('ignores a stale "from" in the location state (the old redirect-back mechanism is gone)', async () => {
+    mockApi(handlers())
+    renderWith([{ pathname: '/login', state: { from: '/u/bob' } }])
+    await logIn()
+    await onFeed()
+  })
+
+  it('a logged-in visit to /login or /register goes to the feed even with a "from" state', async () => {
+    mockApi({ ...handlers(), 'GET /auth/me': { status: 200, body: alice } })
+    renderWith([{ pathname: '/register', state: { from: '/u/bob' } }])
+    await onFeed()
   })
 })
 

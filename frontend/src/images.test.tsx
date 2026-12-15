@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { alice, emptyTimeline, mockApi } from './test/api'
+import { confirmDialog } from './test/dialog'
 import { renderApp } from './test/renderApp'
 
 const me = { status: 200, body: { ...alice, avatarUrl: null } }
@@ -212,6 +213,7 @@ describe('own profile photo', () => {
     const api = mockApi({
       'GET /auth/me': me,
       'GET /timeline': emptyTimeline,
+      'GET /users/alice/tweets': emptyTimeline,
       'GET /users/alice': profile(null),
       'PUT /users/me/avatar': { status: 200, body: { ...alice, avatarUrl: url } },
     })
@@ -233,11 +235,14 @@ describe('own profile photo', () => {
     const api = mockApi({
       'GET /auth/me': { status: 200, body: { ...alice, avatarUrl: url } },
       'GET /timeline': emptyTimeline,
+      'GET /users/alice/tweets': emptyTimeline,
       'GET /users/alice': profile(url),
       'DELETE /users/me/avatar': { status: 200, body: { ...alice, avatarUrl: null } },
     })
     renderApp('/u/alice')
     await userEvent.click(await screen.findByRole('button', { name: 'Remove photo' }))
+    expect(api.of('DELETE', '/users/me/avatar')).toHaveLength(0)
+    await confirmDialog('Remove photo?', 'Remove')
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Remove photo' })).not.toBeInTheDocument())
     expect(api.of('DELETE', '/users/me/avatar')).toHaveLength(1)
     expect(imgIn(screen.getByRole('article'), url)).toBeNull()
@@ -248,6 +253,7 @@ describe('own profile photo', () => {
     const api = mockApi({
       'GET /auth/me': me,
       'GET /timeline': emptyTimeline,
+      'GET /users/alice/tweets': emptyTimeline,
       'GET /users/alice': profile(null),
       'PUT /users/me/avatar': { status: 413, body: { message: 'Image too large' } },
     })
@@ -265,6 +271,7 @@ describe('own profile photo', () => {
     mockApi({
       'GET /auth/me': me,
       'GET /timeline': emptyTimeline,
+      'GET /users/bob/tweets': emptyTimeline,
       'GET /users/bob': {
         status: 200,
         body: { id: 2, username: 'bob', name: 'Bob', bio: null, createdAt: alice.createdAt, avatarUrl: url, followersCount: 0, followingCount: 0, isFollowing: false },

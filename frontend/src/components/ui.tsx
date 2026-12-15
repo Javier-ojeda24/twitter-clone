@@ -1,13 +1,14 @@
-import { useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react'
+import { useState, type ComponentProps, type InputHTMLAttributes, type ReactNode } from 'react'
 import { Icon } from './Icon'
 
 export const inputClass =
   'block min-h-11 w-full rounded-control border border-line-strong bg-raised px-3.5 py-2 text-base text-fg placeholder:text-muted hover:border-fg/40 focus-visible:border-accent focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-ring aria-[invalid=true]:border-danger aria-[invalid=true]:focus-visible:outline-danger'
 
-type Variant = 'primary' | 'inverse' | 'secondary' | 'danger' | 'ghost'
+type Variant = 'primary' | 'destructive' | 'inverse' | 'secondary' | 'danger' | 'ghost'
 
 const VARIANTS: Record<Variant, string> = {
   primary: 'bg-fill text-accent-contrast hover:bg-fill-hover disabled:bg-line disabled:text-muted',
+  destructive: 'bg-danger text-accent-contrast hover:bg-danger/90 disabled:bg-line disabled:text-muted',
   inverse: 'bg-inverse text-on-inverse hover:bg-inverse-hover disabled:bg-line disabled:text-muted',
   secondary: 'border border-line-strong bg-transparent text-fg hover:bg-hover disabled:opacity-50',
   danger: 'text-danger hover:bg-danger-soft disabled:opacity-50',
@@ -18,7 +19,7 @@ export function Button({
   variant = 'primary',
   className = '',
   ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant }) {
+}: ComponentProps<'button'> & { variant?: Variant }) {
   return (
     <button
       {...props}
@@ -32,7 +33,7 @@ export function IconButton({
   className = '',
   variant = 'ghost',
   ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & { 'aria-label': string; variant?: Variant }) {
+}: ComponentProps<'button'> & { 'aria-label': string; variant?: Variant }) {
   return (
     <button
       type="button"

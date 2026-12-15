@@ -47,6 +47,9 @@ export const api = {
   deleteTweet: (id: number) => request('DELETE', `/tweets/${id}`),
   timeline: (cursor?: string | null) =>
     request<TimelinePage>('GET', `/timeline${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`),
+  /** S26: tweets AUTHORED by `username`, newest first; same page shape as the timeline. */
+  userTweets: (username: string, cursor?: string | null) =>
+    request<TimelinePage>('GET', `/users/${encodeURIComponent(username)}/tweets${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`),
   likeTweet: (id: number) => request('POST', `/tweets/${id}/like`),
   unlikeTweet: (id: number) => request('DELETE', `/tweets/${id}/like`),
   searchUsers: (q: string) => request<{ items: UserHit[] }>('GET', `/search/users?q=${encodeURIComponent(q)}`),

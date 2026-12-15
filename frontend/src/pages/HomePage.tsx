@@ -2,6 +2,7 @@ import { useLocation } from 'react-router'
 import { useAuth } from '../auth/useAuth'
 import { ComposeTweet } from '../components/ComposeTweet'
 import { PageHeader } from '../components/PageHeader'
+import { HomeTabs } from '../components/Placeholders'
 import { TweetItem } from '../components/TweetItem'
 import { Button, EmptyState, ErrorMessage, Skeleton } from '../components/ui'
 import { useTimeline } from '../lib/useTimeline'
@@ -34,6 +35,7 @@ export function HomePage() {
   return (
     <>
       <PageHeader title="Home" heading />
+      <HomeTabs />
       <ComposeTweet focusKey={focusKey} onPosted={timeline.prepend} />
       <section>
         <NewTweetsBanner
@@ -70,7 +72,7 @@ export function HomePage() {
                 tweet={t}
                 mine={t.author.id === user?.id}
                 onToggleLike={() => void timeline.toggleLike(t)}
-                onDelete={() => void timeline.remove(t.id)}
+                onDelete={() => timeline.remove(t.id)}
               />
             ))}
           </ul>

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { signIn, uniqueUser } from './helpers'
+import { confirmDelete, signIn, uniqueUser } from './helpers'
 
 const LIST = 'Timeline'
 
@@ -21,6 +21,7 @@ test.describe('compose tweet', () => {
     await expect(page.locator('#tweet-counter')).toHaveText('280')
 
     await list.getByRole('button', { name: 'Delete tweet' }).click()
+    await confirmDelete(page)
     await expect(page.getByText(text)).toHaveCount(0)
     await expect(page.getByText('Follow people to see their tweets here.')).toBeVisible()
   })

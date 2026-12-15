@@ -7,5 +7,6 @@ import { TimelineService } from './timeline.service.js';
   imports: [AuthModule],
   controllers: [TimelineController],
   providers: [TimelineService],
+  exports: [TimelineService],
 })
 export class TimelineModule {}

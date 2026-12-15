@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { apiSession, followViaApi, signIn, tweetViaApi, uniqueUser } from './helpers'
+import { apiSession, confirmDelete, followViaApi, signIn, tweetViaApi, uniqueUser } from './helpers'
 
 const timeline = (page: import('@playwright/test').Page) => page.getByRole('list', { name: 'Timeline' })
 
@@ -32,6 +32,7 @@ test.describe('timeline, likes and search', () => {
     await page.getByRole('button', { name: 'Post' }).click()
     await expect(timeline(page).getByRole('listitem').first()).toContainText('my own post')
     await timeline(page).getByRole('listitem').first().getByRole('button', { name: 'Delete tweet' }).click()
+    await confirmDelete(page)
     await expect(page.getByText('my own post')).toHaveCount(0)
     await friendApi.dispose()
     await strangerApi.dispose()

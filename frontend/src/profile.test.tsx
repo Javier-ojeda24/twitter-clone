@@ -1,7 +1,7 @@
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
-import { alice, mockApi, type Handler } from './test/api'
+import { alice, emptyTimeline, mockApi, type Handler } from './test/api'
 import { renderApp } from './test/renderApp'
 
 const me = { status: 200, body: alice }
@@ -17,6 +17,7 @@ const bob = {
 
 function follows(state: { following: boolean }): Record<string, Handler> {
   return {
+    'GET /users/bob/tweets': emptyTimeline,
     'GET /users/bob': () => ({
       status: 200,
       body: { ...bob, isFollowing: state.following, followersCount: bob.followersCount + (state.following ? 1 : 0) },
@@ -34,7 +35,7 @@ function follows(state: { following: boolean }): Record<string, Handler> {
 
 describe('profile page', () => {
   it('renders another user with initials avatar, counts and date', async () => {
-    mockApi({ 'GET /auth/me': me, 'GET /users/bob': { status: 200, body: bob } })
+    mockApi({ 'GET /auth/me': me, 'GET /users/bob/tweets': emptyTimeline, 'GET /users/bob': { status: 200, body: bob } })
     renderApp('/u/bob')
     expect(await screen.findByRole('heading', { name: 'Bob Builder' })).toBeInTheDocument()
     expect(screen.getByText('@bob')).toBeInTheDocument()
@@ -51,6 +52,7 @@ describe('profile page', () => {
   it('omits counts when the server does not send them', async () => {
     mockApi({
       'GET /auth/me': me,
+      'GET /users/bob/tweets': emptyTimeline,
       'GET /users/bob': { status: 200, body: { ...bob, followersCount: undefined, followingCount: undefined } },
     })
     renderApp('/u/bob')
@@ -68,6 +70,7 @@ describe('profile page', () => {
   it('own profile: no follow button, edit form sends PATCH /users/me and updates the page', async () => {
     const api = mockApi({
       'GET /auth/me': me,
+      'GET /users/alice/tweets': emptyTimeline,
       'GET /users/alice': { status: 200, body: { ...alice, email: undefined, followersCount: 0, followingCount: 0 } },
       'PATCH /users/me': ({ body }) => ({ status: 200, body: { ...alice, ...body } }),
     })
@@ -92,7 +95,7 @@ describe('profile page', () => {
   })
 
   it('edit form validates bio max 160 and name required without calling the API', async () => {
-    const api = mockApi({ 'GET /auth/me': me, 'GET /users/alice': { status: 200, body: alice } })
+    const api = mockApi({ 'GET /auth/me': me, 'GET /users/alice/tweets': emptyTimeline, 'GET /users/alice': { status: 200, body: alice } })
     renderApp('/u/alice')
     await userEvent.click(await screen.findByRole('button', { name: 'Edit profile' }))
     const bio = screen.getByLabelText('Bio')
@@ -107,6 +110,7 @@ describe('profile page', () => {
   it('edit form shows server errors', async () => {
     mockApi({
       'GET /auth/me': me,
+      'GET /users/alice/tweets': emptyTimeline,
       'GET /users/alice': { status: 200, body: alice },
       'PATCH /users/me': { status: 400, body: { message: ['name must be shorter'] } },
     })
@@ -146,6 +150,7 @@ describe('follow button', () => {
   it('takes the follow state from profile.isFollowing without scanning /following', async () => {
     const api = mockApi({
       'GET /auth/me': me,
+      'GET /users/bob/tweets': emptyTimeline,
       'GET /users/bob': { status: 200, body: { ...bob, isFollowing: true } },
     })
     renderApp('/u/bob')
@@ -158,7 +163,9 @@ describe('follow button', () => {
     let bobCalls = 0
     mockApi({
       'GET /auth/me': me,
+      'GET /users/alice/tweets': emptyTimeline,
       'GET /users/alice': { status: 200, body: { ...alice, email: undefined, followersCount: 0, followingCount: 0, isFollowing: false } },
+      'GET /users/bob/tweets': emptyTimeline,
       'GET /users/bob': () =>
         ++bobCalls === 1
           ? { status: 200, body: { ...bob, isFollowing: false } }
@@ -180,6 +187,7 @@ describe('follow button', () => {
   it('rolls back and shows the server error when the request fails', async () => {
     mockApi({
       'GET /auth/me': me,
+      'GET /users/bob/tweets': emptyTimeline,
       'GET /users/bob': { status: 200, body: bob },
       'POST /users/bob/follow': { status: 404, body: { message: 'User not found' } },
     })
@@ -193,6 +201,7 @@ describe('follow button', () => {
     let profileCalls = 0
     const api = mockApi({
       'GET /auth/me': me,
+      'GET /users/bob/tweets': emptyTimeline,
       'GET /users/bob': () => (++profileCalls === 1 ? { status: 200, body: bob } : { status: 500, body: { message: 'boom' } }),
       'POST /users/bob/follow': { status: 204 },
     })
@@ -210,6 +219,7 @@ describe('follow button', () => {
     let profileCalls = 0
     mockApi({
       'GET /auth/me': me,
+      'GET /users/bob/tweets': emptyTimeline,
       'GET /users/bob': () =>
         ++profileCalls === 1 ? { status: 200, body: { ...bob, isFollowing: true } } : { status: 500, body: { message: 'boom' } },
       'DELETE /users/bob/follow': { status: 204 },

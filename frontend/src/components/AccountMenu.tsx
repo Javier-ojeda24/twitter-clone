@@ -2,14 +2,16 @@ import { useEffect, useRef, useState } from 'react'
 import { useAuth } from '../auth/useAuth'
 import { Avatar } from './Avatar'
 import { Icon } from './Icon'
+import { LogoutDialog } from './LogoutDialog'
 import { ThemeToggle } from './ThemeToggle'
 
 const itemClass = 'flex min-h-11 w-full items-center gap-3 px-4 py-3 text-left text-[15px] font-bold hover:bg-hover'
 
 /** Rail user card: avatar, name, @handle and a "..." menu (theme toggle, Log out). Keyboard: Enter/Space opens, arrows move, Escape closes. */
 export function AccountMenu() {
-  const { user, logout } = useAuth()
+  const { user } = useAuth()
   const [open, setOpen] = useState(false)
+  const [confirming, setConfirming] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
 
@@ -54,7 +56,7 @@ export function AccountMenu() {
             role="menuitem"
             onClick={() => {
               setOpen(false)
-              void logout()
+              setConfirming(true)
             }}
             className={itemClass}
           >
@@ -63,6 +65,7 @@ export function AccountMenu() {
           </button>
         </div>
       )}
+      {confirming && <LogoutDialog onClose={() => setConfirming(false)} returnFocusRef={trigger} />}
       <button
         ref={trigger}
         type="button"

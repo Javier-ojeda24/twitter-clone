@@ -5,9 +5,8 @@ export type AuthState = {
   user: User | null
   loading: boolean
   login: (identifier: string, password: string) => Promise<void>
-  /** Never rejects: a failure keeps the user signed in and sets `logoutError`. */
+  /** Rejects with "Could not log out. Please try again." and keeps the user signed in when the request fails (the HttpOnly cookie may still be valid). */
   logout: () => Promise<void>
-  logoutError: string
   setUser: (user: User) => void
 }
 
