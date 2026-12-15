@@ -36,6 +36,7 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 ENV PORT=3000 \
     DATABASE_URL=file:/data/app.db \
+    UPLOAD_DIR=/data/uploads \
     SEED_ON_START=true \
     CHECKPOINT_DISABLE=1
 WORKDIR /app/backend

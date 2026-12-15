@@ -1,6 +1,11 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import type { User } from '../generated/prisma/client.js';
+import { toPublicUser } from '../auth/auth.service.js';
 import type { PublicUser } from '../auth/auth.service.js';
+import { mediaUrl } from '../media/media-url.js';
+import { KeyedLock } from '../media/keyed-lock.js';
+import { MediaService } from '../media/media.service.js';
+import type { UploadedImage } from '../media/uploaded-image.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { UpdateProfileDto } from './dto/update-profile.dto.js';
 
@@ -10,6 +15,7 @@ export interface PublicProfile {
   username: string;
   name: string;
   bio: string;
+  avatarUrl: string | null;
   createdAt: Date;
   followersCount: number;
   followingCount: number;
@@ -24,24 +30,19 @@ const toPublicProfile = (user: UserWithCounts, isFollowing: boolean): PublicProf
   username: user.username,
   name: user.name,
   bio: user.bio,
+  avatarUrl: mediaUrl(user.avatarFile),
   createdAt: user.createdAt,
   followersCount: user._count.followers,
   followingCount: user._count.following,
   isFollowing,
 });
 
-const toPublicUser = (user: User): PublicUser => ({
-  id: user.id,
-  email: user.email,
-  username: user.username,
-  name: user.name,
-  bio: user.bio,
-  createdAt: user.createdAt,
-});
-
 @Injectable()
 export class UsersService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly media: MediaService,
+  ) {}
 
   async getPublicProfile(username: string, viewerId?: number): Promise<PublicProfile> {
     const user = await this.prisma.user.findUnique({
@@ -59,6 +60,35 @@ export class UsersService {
         select: { id: true },
       })) !== null;
     return toPublicProfile(user, isFollowing);
+  }
+
+  /** Serialises avatar changes per user so "read old, write new, delete old" cannot interleave. */
+  private readonly avatarLock = new KeyedLock();
+
+  /** Validates and stores the file, points the user at it, then deletes the previous file. */
+  async setAvatar(userId: number, file: UploadedImage): Promise<PublicUser> {
+    const name = await this.media.save(file);
+    try {
+      return await this.avatarLock.run(userId, async () => {
+        const previous = await this.prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { avatarFile: true } });
+        const user = await this.prisma.user.update({ where: { id: userId }, data: { avatarFile: name } });
+        await this.media.remove(previous.avatarFile);
+        return toPublicUser(user);
+      });
+    } catch (error) {
+      await this.media.remove(name);
+      throw error;
+    }
+  }
+
+  /** Idempotent: clears the avatar (row first), then deletes the old file. */
+  removeAvatar(userId: number): Promise<PublicUser> {
+    return this.avatarLock.run(userId, async () => {
+      const previous = await this.prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { avatarFile: true } });
+      const user = await this.prisma.user.update({ where: { id: userId }, data: { avatarFile: null } });
+      await this.media.remove(previous.avatarFile);
+      return toPublicUser(user);
+    });
   }
 
   /** Updates only name/bio of the given user; an empty dto writes nothing. */

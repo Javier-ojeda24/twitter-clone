@@ -15,6 +15,7 @@ const user = {
   usernameKey: 'alice',
   name: 'Alice',
   bio: '',
+  avatarFile: null,
   passwordHash: 'HASH',
   createdAt: new Date(),
   updatedAt: new Date(),
@@ -25,6 +26,7 @@ const publicUser = {
   username: 'Alice',
   name: 'Alice',
   bio: '',
+  avatarUrl: null,
   createdAt: user.createdAt,
 };
 const INVALID = { message: 'Invalid credentials' };

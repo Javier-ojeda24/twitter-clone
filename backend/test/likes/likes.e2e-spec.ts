@@ -6,7 +6,7 @@ const alice = { email: 'alice@example.com', username: 'Alice_01', name: 'Alice',
 const bob = { email: 'bob@example.com', username: 'Bob_02', name: 'Bob', password: 'battery-staple' };
 const carol = { email: 'carol@example.com', username: 'Carol_03', name: 'Carol', password: 'carol-password' };
 const NOT_FOUND = { message: 'Tweet not found' };
-const ITEM_KEYS = ['author', 'content', 'createdAt', 'id', 'likedByMe', 'likesCount'];
+const ITEM_KEYS = ['author', 'content', 'createdAt', 'id', 'imageUrl', 'likedByMe', 'likesCount'];
 const T0 = Date.UTC(2026, 11, 1, 12, 0, 0);
 const at = (n: number) => new Date(T0 + n * 60_000);
 type Item = { id: number; likesCount: number; likedByMe: boolean };

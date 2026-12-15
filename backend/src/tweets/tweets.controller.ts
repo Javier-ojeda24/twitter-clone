@@ -6,10 +6,14 @@ import {
   HttpStatus,
   Param,
   Post,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
 import type { PublicUser } from '../auth/auth.service.js';
 import { CurrentUser } from '../auth/current-user.decorator.js';
+import { ImageInterceptor } from '../media/image-upload.interceptor.js';
+import type { UploadedImage } from '../media/uploaded-image.js';
 import { SessionGuard } from '../auth/session.guard.js';
 import { CreateTweetDto } from './dto/create-tweet.dto.js';
 import { ParseTweetIdPipe } from './parse-tweet-id.pipe.js';
@@ -26,12 +30,14 @@ export class TweetsController {
   constructor(private readonly tweets: TweetsService) {}
 
   @Post()
+  @UseInterceptors(ImageInterceptor('image'))
   @HttpCode(HttpStatus.CREATED)
   create(
     @CurrentUser() user: PublicUser,
     @Body() dto: CreateTweetDto,
+    @UploadedFile() image?: UploadedImage,
   ): Promise<TweetView> {
-    return this.tweets.create(user.id, dto);
+    return this.tweets.create(user.id, dto, image);
   }
 
   @Delete(':id')

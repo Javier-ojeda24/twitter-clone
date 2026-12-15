@@ -10,7 +10,8 @@ const row = (id: number, n: number, likes = 0, liked = false) => ({
   content: `t${id}`,
   createdAt: at(n),
   authorId: 7,
-  author: { id: 7, username: 'Bob', name: 'Bob' },
+  imageFile: null,
+  author: { id: 7, username: 'Bob', name: 'Bob', avatarFile: null },
   _count: { likes },
   likes: liked ? [{ id: 1000 + id }] : [],
 });
@@ -45,7 +46,8 @@ describe('TimelineService.getTimeline', () => {
         id: true,
         content: true,
         createdAt: true,
-        author: { select: { id: true, username: true, name: true } },
+        imageFile: true,
+        author: { select: { id: true, username: true, name: true, avatarFile: true } },
         _count: { select: { likes: true } },
         likes: { where: { userId: 5 }, select: { id: true } },
       },
@@ -113,8 +115,8 @@ describe('TimelineService.getTimeline', () => {
     const { service } = build([row(3, 3, 4, true), row(2, 2), row(1, 1)]);
     const page = await service.getTimeline(5, { limit: '2' });
     expect(page.items).toEqual([
-      { id: 3, content: 't3', createdAt: at(3), author: { id: 7, username: 'Bob', name: 'Bob' }, likesCount: 4, likedByMe: true },
-      { id: 2, content: 't2', createdAt: at(2), author: { id: 7, username: 'Bob', name: 'Bob' }, likesCount: 0, likedByMe: false },
+      { id: 3, content: 't3', createdAt: at(3), imageUrl: null, author: { id: 7, username: 'Bob', name: 'Bob', avatarUrl: null }, likesCount: 4, likedByMe: true },
+      { id: 2, content: 't2', createdAt: at(2), imageUrl: null, author: { id: 7, username: 'Bob', name: 'Bob', avatarUrl: null }, likesCount: 0, likedByMe: false },
     ]);
     expect(page.nextCursor).toBe(encodeCursor({ createdAt: at(2), id: 2 }));
   });

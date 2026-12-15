@@ -14,7 +14,7 @@ const bob = {
   name: 'Bob',
   password: 'battery-staple',
 };
-const TWEET_KEYS = ['author', 'content', 'createdAt', 'id', 'likedByMe', 'likesCount'];
+const TWEET_KEYS = ['author', 'content', 'createdAt', 'id', 'imageUrl', 'likedByMe', 'likesCount'];
 const NOT_FOUND = { message: 'Tweet not found' };
 const FORBIDDEN = { message: 'You can only delete your own tweets' };
 
@@ -84,6 +84,7 @@ describe('tweets endpoints (e2e)', () => {
         id: aliceId,
         username: 'Alice_01',
         name: 'Alice',
+        avatarUrl: null,
       });
       expect(Date.parse(body.createdAt)).toBeGreaterThanOrEqual(before - 2000);
       const text = JSON.stringify(res.body);

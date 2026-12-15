@@ -17,6 +17,8 @@ model User {
   name         String
   bio          String   @default("")
   passwordHash String
+  /// Stored avatar file name (32 hex + extension) under UPLOAD_DIR; null = initials placeholder.
+  avatarFile   String?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
   sessions     Session[]
@@ -47,6 +49,8 @@ model Tweet {
   author    User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
   /// 1-280 Unicode code points, trimmed (validated in the API layer).
   content   String
+  /// Stored image file name (32 hex + extension) under UPLOAD_DIR; null = text-only tweet.
+  imageFile String?
   createdAt DateTime @default(now())
   likes     Like[]
 

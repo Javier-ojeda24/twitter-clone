@@ -55,6 +55,7 @@ describe('auth session endpoints (e2e)', () => {
       const res = await login({ identifier, password: alice.password });
       expect(res.status).toBe(200);
       expect(Object.keys(res.body as object).sort()).toEqual([
+        'avatarUrl',
         'bio',
         'createdAt',
         'email',
@@ -67,6 +68,7 @@ describe('auth session endpoints (e2e)', () => {
         username: 'Alice_01',
         name: 'Alice',
         bio: '',
+        avatarUrl: null,
       });
       expect(JSON.stringify(res.body)).not.toContain('passwordHash');
 

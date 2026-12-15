@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import type { User } from '../generated/prisma/client.js';
+import { mediaUrl } from '../media/media-url.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { encodeCursor, parseCursor, parseLimit } from './pagination.js';
 
@@ -8,6 +9,7 @@ export interface FollowListItem {
   username: string;
   name: string;
   bio: string;
+  avatarUrl: string | null;
   followedAt: Date;
 }
 
@@ -23,7 +25,7 @@ export interface FollowListQuery {
 }
 
 type Direction = 'followers' | 'following';
-type ListedUser = Pick<User, 'id' | 'username' | 'name' | 'bio'>;
+type ListedUser = Pick<User, 'id' | 'username' | 'name' | 'bio' | 'avatarFile'>;
 
 const hasCode = (error: unknown, code: string): boolean =>
   typeof error === 'object' && error !== null && (error as { code?: unknown }).code === code;
@@ -84,7 +86,7 @@ export class FollowsService {
 
     // Keyset pagination on (createdAt desc, id desc): stable while follows are inserted.
     const ownerFilter = direction === 'followers' ? { followingId: owner.id } : { followerId: owner.id };
-    const userSelect = { select: { id: true, username: true, name: true, bio: true } } as const;
+    const userSelect = { select: { id: true, username: true, name: true, bio: true, avatarFile: true } } as const;
     const rows = await this.prisma.follow.findMany({
       where: cursor
         ? {
@@ -103,7 +105,7 @@ export class FollowsService {
       items: page.map((row) => {
         const user: ListedUser =
           direction === 'followers' ? (row as { follower: ListedUser }).follower : (row as { following: ListedUser }).following;
-        return { id: user.id, username: user.username, name: user.name, bio: user.bio, followedAt: row.createdAt };
+        return { id: user.id, username: user.username, name: user.name, bio: user.bio, avatarUrl: mediaUrl(user.avatarFile), followedAt: row.createdAt };
       }),
       nextCursor: rows.length > limit && last ? encodeCursor({ createdAt: last.createdAt, id: last.id }) : null,
     };

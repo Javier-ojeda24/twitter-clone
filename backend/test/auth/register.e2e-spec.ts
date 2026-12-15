@@ -38,6 +38,7 @@ describe('POST /auth/register (e2e)', () => {
     expect(res.status).toBe(201);
     expect(res.headers['set-cookie']).toBeUndefined();
     expect(Object.keys(res.body as object).sort()).toEqual([
+      'avatarUrl',
       'bio',
       'createdAt',
       'email',
@@ -50,6 +51,7 @@ describe('POST /auth/register (e2e)', () => {
       username: 'Alice_01',
       name: 'Alice',
       bio: '',
+      avatarUrl: null,
     });
     expect(typeof res.body.id).toBe('number');
     expect(Number.isNaN(Date.parse(res.body.createdAt as string))).toBe(false);
