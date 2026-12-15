@@ -44,7 +44,11 @@ export function AccountMenu() {
     <div ref={root} className="relative">
       {open && (
         <div role="menu" aria-label="Account" className="absolute bottom-full left-0 mb-2 w-64 overflow-hidden rounded-card border border-line bg-raised py-1 shadow-pop">
-          <ThemeToggle role="menuitem" text className={itemClass} onClick={() => setOpen(false)} />
+          <ThemeToggle role="menuitem" text className={itemClass} onClick={() => {
+              setOpen(false)
+              trigger.current?.focus() // the focused item unmounts: keep focus on the trigger
+            }}
+          />
           <button
             type="button"
             role="menuitem"

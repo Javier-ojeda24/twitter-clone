@@ -1,9 +1,11 @@
 import { Link, Navigate, NavLink, Outlet, useLocation } from 'react-router'
 import { useAuth } from '../auth/useAuth'
+import { redirectTarget } from '../lib/redirect'
 import { useMinWidth } from '../lib/useMinWidth'
 import { AccountMenu } from './AccountMenu'
 import { BrandMark, Icon } from './Icon'
 import { ThemeToggle } from './ThemeToggle'
+import { ErrorMessage } from './ui'
 
 function LoadingScreen() {
   return (
@@ -99,16 +101,21 @@ function LeftRail({ username }: { username: string }) {
 
 /** Protected shell. < 640: bottom tab bar. 640-1023: icon rail. >= 1024: full rail. >= 1280: right rail slot (empty until real features exist). */
 export function ProtectedLayout() {
-  const { user, loading } = useAuth()
+  const { user, loading, logoutError } = useAuth()
   const location = useLocation()
-  const wide = useMinWidth(640)
+  const wide = useMinWidth(40) // rem, like Tailwind's sm
   if (loading) return <LoadingScreen />
-  if (!user) return <Navigate to="/login" replace state={{ from: location.pathname }} />
+  if (!user) return <Navigate to="/login" replace state={{ from: `${location.pathname}${location.search}${location.hash}` }} />
   return (
     <div className="min-h-screen bg-bg text-fg">
       <div className="mx-auto flex w-full justify-center">
         {wide ? <LeftRail username={user.username} /> : <BottomBar username={user.username} />}
         <main className="min-h-screen w-full min-w-0 max-w-[600px] pb-20 sm:border-x sm:border-line sm:pb-0 lg:min-w-[600px]">
+          {logoutError && (
+            <div className="px-4 pt-3">
+              <ErrorMessage>{logoutError}</ErrorMessage>
+            </div>
+          )}
           <Outlet />
         </main>
         <div aria-hidden="true" className="hidden w-[350px] shrink-0 xl:block" />
@@ -119,7 +126,8 @@ export function ProtectedLayout() {
 
 export function GuestOnly({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth()
+  const state = useLocation().state
   if (loading) return <LoadingScreen />
-  if (user) return <Navigate to="/" replace />
+  if (user) return <Navigate to={redirectTarget(state)} replace />
   return <>{children}</>
 }
