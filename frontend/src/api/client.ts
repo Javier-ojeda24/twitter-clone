@@ -22,13 +22,17 @@ function messageFrom(body: unknown, status: number): string {
   return status >= 500 ? 'Something went wrong. Please try again.' : `Request failed (${status}).`
 }
 
-type Options = { body?: unknown; /** a 401 here is an answer (e.g. bad login), not an expired session */ expect401?: boolean }
+type Options = { body?: unknown; /** FormData is sent as multipart: the browser sets Content-Type with the boundary */ /** a 401 here is an answer (e.g. bad login), not an expired session */ expect401?: boolean }
 
 export async function request<T = void>(method: string, path: string, options: Options = {}): Promise<T> {
   const init: RequestInit = { method, credentials: 'same-origin' }
   if (options.body !== undefined) {
-    init.headers = { 'Content-Type': 'application/json' }
-    init.body = JSON.stringify(options.body)
+    if (options.body instanceof FormData) {
+      init.body = options.body
+    } else {
+      init.headers = { 'Content-Type': 'application/json' }
+      init.body = JSON.stringify(options.body)
+    }
   }
   let response: Response
   try {

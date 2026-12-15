@@ -1,9 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { api, type Tweet } from '../api/endpoints'
 import { useAuth } from '../auth/useAuth'
+import { IMAGE_ACCEPT, validateImage } from '../lib/image'
 import { codePointLength, TWEET_MAX, validateTweet } from '../lib/validation'
 import { Avatar } from './Avatar'
-import { Button, ErrorMessage } from './ui'
+import { Icon } from './Icon'
+import { Button, ErrorMessage, IconButton } from './ui'
 
 const RADIUS = 10
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS
@@ -46,7 +48,10 @@ export function ComposeTweet({ onPosted, focusKey }: { onPosted: (tweet: Tweet) 
   const [text, setText] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [image, setImage] = useState<{ file: File; url: string } | null>(null)
   const box = useRef<HTMLTextAreaElement>(null)
+  const picker = useRef<HTMLInputElement>(null)
+  const previewUrl = useRef<string | null>(null)
   const remaining = TWEET_MAX - codePointLength(text)
   const valid = validateTweet(text)
 
@@ -58,6 +63,41 @@ export function ComposeTweet({ onPosted, focusKey }: { onPosted: (tweet: Tweet) 
     if (el.scrollHeight > 0) el.style.height = `${el.scrollHeight}px`
   }, [text])
 
+  // Object URLs live outside React's GC: revoke the current one when it is replaced/removed and on unmount.
+  useEffect(() => {
+    previewUrl.current = image?.url ?? null
+  }, [image])
+  useEffect(
+    () => () => {
+      if (previewUrl.current) URL.revokeObjectURL(previewUrl.current)
+    },
+    [],
+  )
+
+  function clearImage() {
+    setImage((prev) => {
+      if (prev) URL.revokeObjectURL(prev.url)
+      return null
+    })
+    previewUrl.current = null
+  }
+
+  function pick(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]
+    e.target.value = '' // the same file can be chosen again after removing it
+    if (!file) return
+    const problem = validateImage(file)
+    if (problem) {
+      setError(problem)
+      return
+    }
+    setError('')
+    setImage((prev) => {
+      if (prev) URL.revokeObjectURL(prev.url)
+      return { file, url: URL.createObjectURL(file) }
+    })
+  }
+
   useEffect(() => {
     if (focusKey) box.current?.focus()
   }, [focusKey])
@@ -68,8 +108,9 @@ export function ComposeTweet({ onPosted, focusKey }: { onPosted: (tweet: Tweet) 
     setBusy(true)
     setError('')
     try {
-      const tweet = await api.createTweet(text.trim())
+      const tweet = await api.createTweet(text.trim(), image?.file)
       setText('')
+      clearImage()
       onPosted(tweet)
     } catch (err) {
       setError((err as Error).message)
@@ -83,7 +124,7 @@ export function ComposeTweet({ onPosted, focusKey }: { onPosted: (tweet: Tweet) 
       onSubmit={submit}
       className="flex gap-3 border-b border-line px-4 pt-3 pb-2"
     >
-      {user && <Avatar username={user.username} name={user.name} decorative />}
+      {user && <Avatar username={user.username} name={user.name} avatarUrl={user.avatarUrl} decorative />}
       <div className="min-w-0 flex-1 space-y-3">
         <label htmlFor="tweet-text" className="sr-only">
           Tweet text
@@ -98,8 +139,27 @@ export function ComposeTweet({ onPosted, focusKey }: { onPosted: (tweet: Tweet) 
           onChange={(e) => setText(e.target.value)}
           aria-describedby="tweet-counter"
         />
+        {image && (
+          <div className="relative inline-block max-w-full">
+            <img src={image.url} alt="Selected image preview" className="block max-h-72 max-w-full rounded-2xl border border-line object-cover" />
+            <IconButton
+              aria-label="Remove image"
+              title="Remove image"
+              onClick={clearImage}
+              disabled={busy}
+              className="absolute top-2 left-2 size-9 bg-black/70 text-white hover:bg-black/85"
+            >
+              <Icon name="close" className="size-[18px]" />
+            </IconButton>
+          </div>
+        )}
         <ErrorMessage>{error}</ErrorMessage>
-        <div className="flex items-center justify-end gap-3 border-t border-line py-2">
+        <div className="flex items-center gap-3 border-t border-line py-2">
+          <input ref={picker} type="file" accept={IMAGE_ACCEPT} className="sr-only" tabIndex={-1} aria-hidden="true" onChange={pick} />
+          <IconButton aria-label="Add image" title="Add image" disabled={busy} onClick={() => picker.current?.click()} className="-ml-2 text-accent hover:bg-accent-soft">
+            <Icon name="image" />
+          </IconButton>
+          <span className="flex-1" />
           <Counter remaining={remaining} />
           <Button type="submit" disabled={!valid || busy}>
             Post

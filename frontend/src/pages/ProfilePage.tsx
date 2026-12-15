@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router'
 import { api, type Profile } from '../api/endpoints'
 import { useAuth } from '../auth/useAuth'
@@ -6,6 +6,7 @@ import { Avatar } from '../components/Avatar'
 import { Icon } from '../components/Icon'
 import { PageHeader } from '../components/PageHeader'
 import { Button, ErrorMessage, Field, inputClass, Skeleton } from '../components/ui'
+import { IMAGE_ACCEPT, validateImage } from '../lib/image'
 import { BIO_MAX, codePointLength } from '../lib/validation'
 
 type Loaded = { username: string; status: 'ready' | 'notfound' | 'error'; profile?: Profile; error?: string }
@@ -94,7 +95,7 @@ function ProfileView({ profile, own, onProfile }: { profile: Profile; own: boole
       <div aria-hidden="true" className="h-28 bg-sunken sm:h-[200px]" />
       <div className="space-y-3 px-4 pb-4">
       <div className="flex items-start justify-between gap-3">
-        <Avatar username={profile.username} name={profile.name} size="lg" className="-mt-9 ring-4 ring-bg sm:-mt-16" />
+        <Avatar username={profile.username} name={profile.name} avatarUrl={profile.avatarUrl} size="lg" className="-mt-9 ring-4 ring-bg sm:-mt-16" />
         <div className="pt-3">
           {own ? (
             !editing && (
@@ -107,6 +108,7 @@ function ProfileView({ profile, own, onProfile }: { profile: Profile; own: boole
           )}
         </div>
       </div>
+      {own && <PhotoControls profile={profile} onProfile={onProfile} />}
       <div className="min-w-0">
         <h1 className="break-words text-xl font-extrabold leading-6 tracking-tight">{profile.name}</h1>
         <p className="break-all text-muted">@{profile.username}</p>
@@ -142,6 +144,54 @@ function ProfileView({ profile, own, onProfile }: { profile: Profile; own: boole
       )}
       </div>
     </article>
+  )
+}
+
+/** Own profile only: change / remove the photo. The new user body also goes to the auth context (account menu, compose box). */
+function PhotoControls({ profile, onProfile }: { profile: Profile; onProfile: (target: string, p: ProfileUpdate) => void }) {
+  const { setUser } = useAuth()
+  const input = useRef<HTMLInputElement>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  async function run(action: () => Promise<Awaited<ReturnType<typeof api.deleteAvatar>>>) {
+    setBusy(true)
+    setError('')
+    try {
+      const u = await action()
+      onProfile(profile.username, (p) => ({ ...p, avatarUrl: u.avatarUrl }))
+      setUser(u)
+    } catch (err) {
+      setError((err as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function pick(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    const problem = validateImage(file)
+    if (problem) return setError(problem)
+    void run(() => api.uploadAvatar(file))
+  }
+
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap gap-2">
+        <input ref={input} type="file" accept={IMAGE_ACCEPT} className="sr-only" tabIndex={-1} aria-hidden="true" onChange={pick} />
+        <Button variant="secondary" className="min-h-9 px-4 py-1 text-sm" disabled={busy} onClick={() => input.current?.click()}>
+          Change photo
+        </Button>
+        {profile.avatarUrl && (
+          <Button variant="danger" className="min-h-9 px-4 py-1 text-sm" disabled={busy} onClick={() => void run(() => api.deleteAvatar())}>
+            Remove photo
+          </Button>
+        )}
+      </div>
+      <ErrorMessage>{error}</ErrorMessage>
+    </div>
   )
 }
 
