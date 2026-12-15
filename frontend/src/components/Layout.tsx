@@ -4,6 +4,7 @@ import { redirectTarget } from '../lib/redirect'
 import { useMinWidth } from '../lib/useMinWidth'
 import { AccountMenu } from './AccountMenu'
 import { BrandMark, Icon } from './Icon'
+import { RealtimeProvider } from './RealtimeProvider'
 import { RightRail } from './RightRail'
 import { ThemeToggle } from './ThemeToggle'
 import { ErrorMessage } from './ui'
@@ -131,21 +132,24 @@ export function ProtectedLayout() {
   if (loading) return <LoadingScreen />
   if (!user) return <Navigate to="/login" replace state={{ from: `${location.pathname}${location.search}${location.hash}` }} />
   return (
-    <div className="min-h-screen bg-bg text-fg">
-      <div className="mx-auto flex w-full justify-center">
-        {wide ? <LeftRail username={user.username} /> : <BottomBar username={user.username} />}
-        <main className="min-h-screen w-full min-w-0 max-w-[600px] pb-24 sm:border-x sm:border-line sm:pb-0">
-          {logoutError && (
-            <div className="px-4 pt-3">
-              <ErrorMessage>{logoutError}</ErrorMessage>
-            </div>
-          )}
-          <Outlet />
-        </main>
-        {side && <RightRail />}
-        {!wide && <Fab />}
+    // One socket per tab, alive only while this protected shell (= a logged-in user) is mounted.
+    <RealtimeProvider>
+      <div className="min-h-screen bg-bg text-fg">
+        <div className="mx-auto flex w-full justify-center">
+          {wide ? <LeftRail username={user.username} /> : <BottomBar username={user.username} />}
+          <main className="min-h-screen w-full min-w-0 max-w-[600px] pb-24 sm:border-x sm:border-line sm:pb-0">
+            {logoutError && (
+              <div className="px-4 pt-3">
+                <ErrorMessage>{logoutError}</ErrorMessage>
+              </div>
+            )}
+            <Outlet />
+          </main>
+          {side && <RightRail />}
+          {!wide && <Fab />}
+        </div>
       </div>
-    </div>
+    </RealtimeProvider>
   )
 }
 
