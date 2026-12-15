@@ -249,14 +249,18 @@ describe('User and Session models', () => {
       );
       const names = rows.map((r) => r.name);
       expect(names).toContain('Follow_followerId_followingId_key');
-      expect(names).toContain('Follow_followingId_idx');
+      expect(names).toContain('Follow_followingId_createdAt_idx');
+      expect(names).not.toContain('Follow_followingId_idx');
       expect(names).toContain('Follow_followerId_createdAt_idx');
 
       expect(await columns('Follow_followerId_followingId_key')).toEqual([
         'followerId',
         'followingId',
       ]);
-      expect(await columns('Follow_followingId_idx')).toEqual(['followingId']);
+      expect(await columns('Follow_followingId_createdAt_idx')).toEqual([
+        'followingId',
+        'createdAt',
+      ]);
       expect(await columns('Follow_followerId_createdAt_idx')).toEqual([
         'followerId',
         'createdAt',

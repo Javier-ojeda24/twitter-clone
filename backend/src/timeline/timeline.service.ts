@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { Prisma } from '../generated/prisma/client.js';
+import { Prisma } from '../generated/prisma/client.js';
 import { encodeCursor, parseCursor, parseLimit } from '../follows/pagination.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
@@ -23,6 +23,13 @@ export interface TimelineQuery {
   limit?: unknown;
 }
 
+const MAX_STORED_MS = Date.UTC(9999, 11, 31, 23, 59, 59, 999); // 4-digit years keep text order = time order
+
+/** Text form Prisma stores for a DateTime in SQLite; years beyond 9999 are clamped (no tweet can exist there). */
+export function toStoredDateTime(date: Date): string {
+  return new Date(Math.min(date.getTime(), MAX_STORED_MS)).toISOString().replace('Z', '+00:00');
+}
+
 @Injectable()
 export class TimelineService {
   constructor(private readonly prisma: PrismaService) {}
@@ -31,21 +38,43 @@ export class TimelineService {
   async getTimeline(viewerId: number, query: TimelineQuery): Promise<TimelinePage> {
     const limit = parseLimit(query.limit);
     const cursor = parseCursor(query.cursor);
+    return this.loadPage(viewerId, limit, cursor, 1);
+  }
 
-    const visible: Prisma.TweetWhereInput = {
-      OR: [{ authorId: viewerId }, { author: { followers: { some: { followerId: viewerId } } } }],
-    };
-    const rows = await this.prisma.tweet.findMany({
-      where: cursor
-        ? {
-            AND: [
-              visible,
-              { OR: [{ createdAt: { lt: cursor.createdAt } }, { createdAt: cursor.createdAt, id: { lt: cursor.id } }] },
-            ],
-          }
-        : visible,
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      take: limit + 1,
+  /**
+   * The page is read in two steps (ids, then rows), so a tweet deleted in between must neither leak
+   * the limit+1 row into the page nor hide that more pages exist: `hasMore` comes from the ids, the
+   * extra row is never hydrated, and a page whose tweets all vanished is read again once.
+   */
+  private async loadPage(
+    viewerId: number,
+    limit: number,
+    cursor: ReturnType<typeof parseCursor>,
+    retries: number,
+  ): Promise<TimelinePage> {
+    // Page of ids first: `authorId IN (followed UNION self)` lets SQLite search Tweet by
+    // Tweet(authorId, createdAt) (cost ~ the viewer's own tweets) instead of walking every tweet
+    // newest-first (cost ~ all tweets). Prisma cannot express the UNION subquery, hence raw SQL.
+    // Prisma (better-sqlite3 adapter) stores DateTime as fixed-width UTC text with milliseconds,
+    // "2026-12-01T12:00:00.000+00:00" (NOT the "Z" form of toISOString()), so the cursor is bound in
+    // that exact form: text order then equals time order.
+    const storedDate = cursor ? toStoredDateTime(cursor.createdAt) : '';
+    const after = cursor
+      ? Prisma.sql`AND (t."createdAt" < ${storedDate}
+          OR (t."createdAt" = ${storedDate} AND t."id" < ${cursor.id}))`
+      : Prisma.empty;
+    const idRows = await this.prisma.$queryRaw<{ id: number | bigint }[]>(Prisma.sql`
+      SELECT t."id" AS id FROM "Tweet" t
+      WHERE t."authorId" IN (SELECT "followingId" FROM "Follow" WHERE "followerId" = ${viewerId} UNION SELECT ${viewerId})
+      ${after}
+      ORDER BY t."createdAt" DESC, t."id" DESC
+      LIMIT ${limit + 1}`);
+    const allIds = idRows.map((row) => Number(row.id));
+    const hasMore = allIds.length > limit;
+    const pageIds = allIds.slice(0, limit);
+
+    const loaded = await this.prisma.tweet.findMany({
+      where: { id: { in: pageIds } },
       select: {
         id: true,
         content: true,
@@ -56,8 +85,13 @@ export class TimelineService {
         likes: { where: { userId: viewerId }, select: { id: true } },
       },
     });
+    const byId = new Map(loaded.map((row) => [row.id, row]));
+    // A tweet deleted between the two queries simply drops out of the page.
+    const items = pageIds.flatMap((id) => byId.get(id) ?? []);
+    if (items.length === 0 && pageIds.length > 0 && retries > 0) {
+      return this.loadPage(viewerId, limit, cursor, retries - 1);
+    }
 
-    const items = rows.slice(0, limit);
     const last = items[items.length - 1];
     return {
       items: items.map((row) => ({
@@ -68,7 +102,7 @@ export class TimelineService {
         likesCount: row._count.likes,
         likedByMe: row.likes.length > 0,
       })),
-      nextCursor: rows.length > limit && last ? encodeCursor({ createdAt: last.createdAt, id: last.id }) : null,
+      nextCursor: hasMore && last ? encodeCursor({ createdAt: last.createdAt, id: last.id }) : null,
     };
   }
 }
