@@ -1,12 +1,25 @@
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vitest/config'
+import { configDefaults, defineConfig } from 'vitest/config'
 
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  server: {
+    // Same-origin /api/* in dev, forwarded to the Nest backend (default port 3000, see backend/src/main.ts)
+    // with the /api prefix stripped. The HttpOnly `sid` cookie therefore stays first-party.
+    proxy: {
+      '/api': {
+        target: process.env.BACKEND_URL ?? 'http://localhost:3000',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/api/, ''),
+      },
+    },
+  },
   test: {
     environment: 'jsdom',
+    // Playwright specs live in e2e/ and run with `pnpm test:e2e`.
+    exclude: [...configDefaults.exclude, 'e2e/**'],
     setupFiles: ['./src/test/setup.ts'],
     coverage: {
       provider: 'v8',

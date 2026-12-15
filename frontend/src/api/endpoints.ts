@@ -1,0 +1,26 @@
+import { request } from './client'
+
+export type User = { id: number; email?: string; username: string; name: string; bio: string | null; createdAt: string }
+export type Profile = Omit<User, 'email'> & { followersCount?: number; followingCount?: number }
+export type Tweet = { id: number; content: string; createdAt: string; author: { id: number; username: string; name: string } }
+export type FollowPage = { items: { id: number; username: string }[]; nextCursor: string | null }
+
+export const api = {
+  me: () => request<User>('GET', '/auth/me', { expect401: true }),
+  login: (identifier: string, password: string) =>
+    request<User>('POST', '/auth/login', { body: { identifier, password }, expect401: true }),
+  register: (input: { email: string; username: string; name: string; password: string }) =>
+    request<User>('POST', '/auth/register', { body: input }),
+  logout: () => request('POST', '/auth/logout'),
+  profile: (username: string) => request<Profile>('GET', `/users/${encodeURIComponent(username)}`),
+  updateProfile: (input: { name?: string; bio?: string }) => request<User>('PATCH', '/users/me', { body: input }),
+  follow: (username: string) => request('POST', `/users/${encodeURIComponent(username)}/follow`),
+  unfollow: (username: string) => request('DELETE', `/users/${encodeURIComponent(username)}/follow`),
+  following: (username: string, cursor?: string) =>
+    request<FollowPage>(
+      'GET',
+      `/users/${encodeURIComponent(username)}/following?limit=50${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
+    ),
+  createTweet: (content: string) => request<Tweet>('POST', '/tweets', { body: { content } }),
+  deleteTweet: (id: number) => request('DELETE', `/tweets/${id}`),
+}
