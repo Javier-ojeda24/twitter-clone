@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
 import type { Tweet } from '../api/endpoints'
-import { formatAge } from '../lib/time'
+import { formatAge, formatDateTime } from '../lib/time'
 import { Avatar } from './Avatar'
 import { Icon } from './Icon'
 import { TweetActions } from './TweetActions'
@@ -19,7 +19,7 @@ export function TweetItem({ tweet, mine, onToggleLike, onDelete }: { tweet: Twee
             {author.name}
           </Link>
           <span className="min-w-0 break-all text-muted">@{author.username}</span>
-          <time dateTime={tweet.createdAt} title={new Date(tweet.createdAt).toLocaleString()} className="shrink-0 text-muted before:mr-1 before:content-['·']">
+          <time dateTime={tweet.createdAt} title={formatDateTime(tweet.createdAt)} className="shrink-0 text-muted before:mr-1 before:content-['·']">
             {formatAge(tweet.createdAt)}
           </time>
         </div>

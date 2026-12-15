@@ -212,6 +212,7 @@ describe('own profile photo', () => {
     const api = mockApi({
       'GET /auth/me': me,
       'GET /timeline': emptyTimeline,
+      'GET /users/alice/tweets': emptyTimeline,
       'GET /users/alice': profile(null),
       'PUT /users/me/avatar': { status: 200, body: { ...alice, avatarUrl: url } },
     })
@@ -233,6 +234,7 @@ describe('own profile photo', () => {
     const api = mockApi({
       'GET /auth/me': { status: 200, body: { ...alice, avatarUrl: url } },
       'GET /timeline': emptyTimeline,
+      'GET /users/alice/tweets': emptyTimeline,
       'GET /users/alice': profile(url),
       'DELETE /users/me/avatar': { status: 200, body: { ...alice, avatarUrl: null } },
     })
@@ -248,6 +250,7 @@ describe('own profile photo', () => {
     const api = mockApi({
       'GET /auth/me': me,
       'GET /timeline': emptyTimeline,
+      'GET /users/alice/tweets': emptyTimeline,
       'GET /users/alice': profile(null),
       'PUT /users/me/avatar': { status: 413, body: { message: 'Image too large' } },
     })
@@ -265,6 +268,7 @@ describe('own profile photo', () => {
     mockApi({
       'GET /auth/me': me,
       'GET /timeline': emptyTimeline,
+      'GET /users/bob/tweets': emptyTimeline,
       'GET /users/bob': {
         status: 200,
         body: { id: 2, username: 'bob', name: 'Bob', bio: null, createdAt: alice.createdAt, avatarUrl: url, followersCount: 0, followingCount: 0, isFollowing: false },

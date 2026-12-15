@@ -2,10 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, type Tweet } from '../api/endpoints'
 import type { RealtimeFrame } from './realtime'
 import { useRealtime } from './realtimeContext'
-
-type Phase = 'loading' | 'ready' | 'error'
-
-const messageOf = (err: unknown) => (err instanceof Error ? err.message : 'Something went wrong. Please try again.')
+import { useTweetList } from './useTweetList'
 
 /** Newest first: createdAt desc, then id desc (same order as GET /timeline). Negative when `a` is newer. */
 const newerFirst = (a: Tweet, b: Tweet) => {
@@ -27,82 +24,36 @@ function isTweet(v: unknown): v is Tweet {
   )
 }
 
+const fetchTimeline = (cursor?: string | null) => api.timeline(cursor)
+
 /**
- * Timeline state: first page, "Load more" by cursor, prepend on post, delete own, optimistic like toggle with rollback,
- * live S25 events (new tweets wait in `pending` behind a banner; deletes and like counts apply at once) and a silent resync after a reconnect.
+ * Home timeline: the shared list (useTweetList) plus prepend on post and the live S25 events
+ * (new tweets wait in `pending` behind a banner; deletes and like counts apply at once; silent resync after a reconnect).
  */
 export function useTimeline() {
-  const [items, setItems] = useState<Tweet[]>([])
-  const [nextCursor, setNextCursor] = useState<string | null>(null)
-  const [phase, setPhase] = useState<Phase>('loading')
-  const [loadingMore, setLoadingMore] = useState(false)
-  const [error, setError] = useState('')
-  const pendingLikes = useRef(new Set<number>())
-  const [attempt, setAttempt] = useState(0)
+  const list = useTweetList(fetchTimeline)
+  const { items, setItems, itemsRef, phaseRef, pendingLikes } = list
   const [pending, setPending] = useState<Tweet[]>([])
-  const itemsRef = useRef<Tweet[]>([])
   const pendingRef = useRef<Tweet[]>([])
-  const phaseRef = useRef<Phase>('loading')
   const localAdds = useRef(new Set<number>()) // posted from this tab while a resync runs: never "deleted" by it
   useEffect(() => {
-    itemsRef.current = items
     pendingRef.current = pending
-    phaseRef.current = phase
   })
 
-  useEffect(() => {
-    let cancelled = false
-    api
-      .timeline()
-      .then((page) => {
-        if (cancelled) return
-        // Tweets posted while the first page was loading stay on top (no duplicates).
-        setItems((prev) => [...prev.filter((t) => !page.items.some((p) => p.id === t.id)), ...page.items])
-        setNextCursor(page.nextCursor)
-        setPhase('ready')
-      })
-      .catch((err: unknown) => {
-        if (cancelled) return
-        setError(messageOf(err))
-        setPhase('error')
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [attempt])
-
-  const retry = useCallback(() => {
-    setPhase('loading')
-    setError('')
-    setAttempt((n) => n + 1)
-  }, [])
-
-  const loadMore = useCallback(async () => {
-    if (!nextCursor || loadingMore) return
-    setLoadingMore(true)
-    setError('')
-    try {
-      const page = await api.timeline(nextCursor)
-      setItems((prev) => [...prev, ...page.items.filter((t) => !prev.some((p) => p.id === t.id))])
-      setNextCursor(page.nextCursor)
-    } catch (err) {
-      setError(messageOf(err))
-    } finally {
-      setLoadingMore(false)
-    }
-  }, [nextCursor, loadingMore])
-
-  const prepend = useCallback((tweet: Tweet) => {
-    localAdds.current.add(tweet.id)
-    setItems((prev) => [tweet, ...prev.filter((t) => t.id !== tweet.id)])
-    setPending((prev) => prev.filter((t) => t.id !== tweet.id))
-  }, [])
+  const prepend = useCallback(
+    (tweet: Tweet) => {
+      localAdds.current.add(tweet.id)
+      setItems((prev) => [tweet, ...prev.filter((t) => t.id !== tweet.id)])
+      setPending((prev) => prev.filter((t) => t.id !== tweet.id))
+    },
+    [setItems],
+  )
 
   const showPending = useCallback(() => {
     const fresh = pendingRef.current
     setItems((prev) => [...fresh.filter((t) => !prev.some((p) => p.id === t.id)).sort(newerFirst), ...prev])
     setPending([])
-  }, [])
+  }, [setItems])
 
   /** Silent first-page refetch after a reconnect: no loading phase, loaded pages kept. */
   const resync = useCallback(async () => {
@@ -129,7 +80,7 @@ export function useTimeline() {
         }),
     )
     setPending((prev) => [...prev.filter((t) => fresh.has(t.id) || !inRange(t)), ...page.items.filter((t) => !known.has(t.id))])
-  }, [])
+  }, [itemsRef, phaseRef, pendingLikes, setItems])
 
   const onFrame = useCallback((frame: RealtimeFrame) => {
     const { data } = frame
@@ -148,36 +99,22 @@ export function useTimeline() {
       if (pendingLikes.current.has(tweetId)) return // own toggle in flight: the optimistic value wins
       setItems((prev) => prev.map((t) => (t.id === tweetId ? { ...t, likesCount } : t)))
     }
-  }, [])
+  }, [itemsRef, pendingLikes, setItems])
 
   useRealtime({ onFrame, onReconnect: () => void resync() })
 
-  const remove = useCallback(async (id: number) => {
-    setError('')
-    try {
-      await api.deleteTweet(id)
-      setItems((prev) => prev.filter((t) => t.id !== id))
-    } catch (err) {
-      setError(messageOf(err))
-    }
-  }, [])
-
-  const toggleLike = useCallback(async (tweet: Tweet) => {
-    if (pendingLikes.current.has(tweet.id)) return
-    pendingLikes.current.add(tweet.id)
-    const was = { likedByMe: tweet.likedByMe, likesCount: tweet.likesCount }
-    const patch = (p: Partial<Tweet>) => setItems((prev) => prev.map((t) => (t.id === tweet.id ? { ...t, ...p } : t)))
-    setError('')
-    patch({ likedByMe: !was.likedByMe, likesCount: Math.max(0, was.likesCount + (was.likedByMe ? -1 : 1)) })
-    try {
-      await (was.likedByMe ? api.unlikeTweet(tweet.id) : api.likeTweet(tweet.id))
-    } catch (err) {
-      patch(was)
-      setError(messageOf(err))
-    } finally {
-      pendingLikes.current.delete(tweet.id)
-    }
-  }, [])
-
-  return { items, pending, showPending, phase, error, hasMore: nextCursor !== null, loadingMore, retry, loadMore, prepend, remove, toggleLike }
+  return {
+    items,
+    pending,
+    showPending,
+    phase: list.phase,
+    error: list.error,
+    hasMore: list.hasMore,
+    loadingMore: list.loadingMore,
+    retry: list.retry,
+    loadMore: list.loadMore,
+    prepend,
+    remove: list.remove,
+    toggleLike: list.toggleLike,
+  }
 }

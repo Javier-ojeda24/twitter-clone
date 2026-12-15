@@ -5,8 +5,11 @@ import { useAuth } from '../auth/useAuth'
 import { Avatar } from '../components/Avatar'
 import { Icon } from '../components/Icon'
 import { PageHeader } from '../components/PageHeader'
-import { Button, ErrorMessage, Field, inputClass, Skeleton } from '../components/ui'
+import { TweetItem } from '../components/TweetItem'
+import { Button, EmptyState, ErrorMessage, Field, inputClass, Skeleton } from '../components/ui'
 import { IMAGE_ACCEPT, validateImage } from '../lib/image'
+import { formatJoined } from '../lib/time'
+import { useTweetList } from '../lib/useTweetList'
 import { BIO_MAX, codePointLength } from '../lib/validation'
 
 type Loaded = { username: string; status: 'ready' | 'notfound' | 'error'; profile?: Profile; error?: string }
@@ -67,7 +70,58 @@ export function ProfilePage() {
 
   // `own` comes from the loaded profile, not from the URL, so it can never disagree with what is on screen.
   const own = user?.username.toLowerCase() === current.profile.username.toLowerCase()
-  return page(current.profile.name, <ProfileView profile={current.profile} own={own} onProfile={onProfile} />)
+  return page(
+    current.profile.name,
+    <>
+      <ProfileView profile={current.profile} own={own} onProfile={onProfile} />
+      <ProfileTweets key={current.profile.username} username={current.profile.username} />
+    </>,
+  )
+}
+
+/** S26: the user's own tweets under the header. Same list logic as Home (useTweetList); no live events here (S25 is Home-only). */
+function ProfileTweets({ username }: { username: string }) {
+  const { user } = useAuth()
+  const fetchPage = useCallback((cursor?: string | null) => api.userTweets(username, cursor), [username])
+  const list = useTweetList(fetchPage)
+  const { items, phase, error } = list
+  return (
+    <section>
+      {error && (
+        <div className="border-b border-line p-4">
+          <ErrorMessage>{error}</ErrorMessage>
+          {phase === 'error' && (
+            <Button variant="secondary" className="mt-3" onClick={list.retry}>
+              Retry
+            </Button>
+          )}
+        </div>
+      )}
+      {!error && <ErrorMessage />}
+      {phase === 'loading' && items.length === 0 && (
+        <div role="status" aria-label="Loading tweets" className="space-y-4 p-4">
+          {[0, 1, 2].map((i) => (
+            <Skeleton key={i} className="h-16 w-full" />
+          ))}
+        </div>
+      )}
+      {phase === 'ready' && items.length === 0 && <EmptyState icon="message" title="No tweets yet" />}
+      {items.length > 0 && (
+        <ul aria-label={`Tweets by ${username}`}>
+          {items.map((t) => (
+            <TweetItem key={t.id} tweet={t} mine={t.author.id === user?.id} onToggleLike={() => void list.toggleLike(t)} onDelete={() => void list.remove(t.id)} />
+          ))}
+        </ul>
+      )}
+      {list.hasMore && (
+        <div className="flex justify-center p-4">
+          <Button variant="secondary" disabled={list.loadingMore} onClick={() => void list.loadMore()}>
+            Load more
+          </Button>
+        </div>
+      )}
+    </section>
+  )
 }
 
 function ProfileSkeleton() {
@@ -88,7 +142,7 @@ function ProfileSkeleton() {
 function ProfileView({ profile, own, onProfile }: { profile: Profile; own: boolean; onProfile: (target: string, p: ProfileUpdate) => void }) {
   const { setUser } = useAuth()
   const [editing, setEditing] = useState(false)
-  const joined = new Date(profile.createdAt).toLocaleDateString(undefined, { year: 'numeric', month: 'long' })
+  const joined = formatJoined(profile.createdAt)
 
   return (
     <article className="border-b border-line">
