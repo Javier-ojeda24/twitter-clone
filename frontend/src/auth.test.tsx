@@ -123,6 +123,37 @@ describe('logout failure', () => {
     expect(screen.getByLabelText('Tweet text')).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Log in' })).toBeNull()
   })
+
+  it('does not show the stale logout error after the session ended and the user logged in again', async () => {
+    let signedIn = true
+    let profileCalls = 0
+    mockApi({
+      'GET /auth/me': () => (signedIn ? { status: 200, body: alice } : unauth),
+      'POST /auth/logout': { status: 500, body: { message: 'boom' } },
+      // First visit: the session has expired (401 sends the user to /login); afterwards the profile loads.
+      'GET /users/alice': () => {
+        profileCalls += 1
+        if (profileCalls === 1) {
+          signedIn = false
+          return unauth
+        }
+        return { status: 200, body: { ...alice, followersCount: 0, followingCount: 0, isFollowing: false } }
+      },
+      'POST /auth/login': () => {
+        signedIn = true
+        return { status: 200, body: alice }
+      },
+    })
+    renderApp('/')
+    await userEvent.click(await screen.findByRole('button', { name: 'Log out' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not log out')
+    await userEvent.click(screen.getByRole('link', { name: 'Profile' }))
+    await userEvent.type(await screen.findByLabelText('Email or username'), 'alice')
+    await userEvent.type(screen.getByLabelText('Password'), 'password1')
+    await userEvent.click(screen.getByRole('button', { name: 'Log in' }))
+    expect(await screen.findByRole('button', { name: 'Back' })).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
 })
 
 describe('login redirect', () => {

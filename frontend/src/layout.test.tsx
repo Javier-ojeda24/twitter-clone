@@ -1,6 +1,6 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import { alice, mockApi } from './test/api'
 import { renderApp } from './test/renderApp'
 
@@ -100,13 +100,19 @@ describe('app shell, mobile (< 640)', () => {
 })
 
 describe('page header', () => {
+  let historyLength: MockInstance | undefined
+  // Restored here, not at the end of the test body, so a failing assertion cannot leak the spy into later tests.
+  afterEach(() => {
+    historyLength?.mockRestore()
+    historyLength = undefined
+  })
+
   it('Back goes to Home, not out of the app, when the profile was opened directly', async () => {
-    vi.spyOn(window.history, 'length', 'get').mockReturnValue(5)
+    historyLength = vi.spyOn(window.history, 'length', 'get').mockReturnValue(5)
     mockApi({ 'GET /auth/me': me, 'GET /users/alice': { status: 200, body: { ...alice, followersCount: 1, followingCount: 2 } } })
     renderApp('/u/alice')
     await userEvent.click(await screen.findByRole('button', { name: 'Back' }))
     expect(await screen.findByLabelText('Tweet text')).toBeInTheDocument()
-    vi.restoreAllMocks()
   })
 
   it('Back returns to the previous page inside the app', async () => {

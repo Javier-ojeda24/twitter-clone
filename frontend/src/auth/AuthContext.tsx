@@ -16,7 +16,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .catch(() => active && setUserState(null))
       .finally(() => active && setLoading(false))
     // Any later 401 means the session is gone: drop the user, route guards go to /login.
-    setUnauthorizedHandler(() => setUserState(null))
+    setUnauthorizedHandler(() => {
+      setUserState(null)
+      setLogoutError('')
+    })
     return () => {
       active = false
       setUnauthorizedHandler(null)
@@ -25,6 +28,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(async (identifier: string, password: string) => {
     setUserState(await api.login(identifier, password))
+    setLogoutError('')
   }, [])
 
   const logout = useCallback(async () => {
