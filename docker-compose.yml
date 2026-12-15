@@ -1,0 +1,51 @@
+# Twitter Clone: backend + frontend (+ seeded SQLite) with Docker.
+#
+#   Start (build + run, seeded):   docker compose up --build
+#   Open:                          http://localhost:8080
+#   Sample login:                  ana@example.com / Password123!
+#   Logs:                          docker compose logs -f
+#   Stop:                          docker compose down
+#   Stop and RESET data (volume):  docker compose down -v
+#
+# Settings (inline on purpose: no env_file, no .env files):
+#   PORT           backend listen port (default 3000; nginx proxies to backend:3000)
+#   DATABASE_URL   SQLite file; file:/data/app.db lives on the named volume `db-data`
+#   SEED_ON_START  "true" runs the idempotent seed at each start (set "false" to skip)
+# Trade-off: NODE_ENV is NOT set to production because the seed refuses to run then;
+# the session cookie is therefore not `Secure`, which lets login work over plain http.
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    environment:
+      PORT: "3000"
+      DATABASE_URL: file:/data/app.db
+      SEED_ON_START: "true"
+    volumes:
+      - db-data:/data
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 40s
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "8080:80"
+    restart: unless-stopped
+
+volumes:
+  db-data:

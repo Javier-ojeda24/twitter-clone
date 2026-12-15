@@ -2,6 +2,7 @@ packages:
   - backend
   - frontend
 allowBuilds:
+  argon2: false
   '@prisma/engines': true
   better-sqlite3: true
   prisma: true
