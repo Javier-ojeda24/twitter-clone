@@ -8,6 +8,10 @@ Bonus features: Docker (`docker compose`), image uploads (tweets and avatars) an
 
 ## Table of contents
 
+- [Quick start](#quick-start)
+  - [Path A: Docker](#path-a-docker)
+  - [Path B: local development](#path-b-local-development)
+  - [How long does it take from zero?](#how-long-does-it-take-from-zero)
 - [Runbook](#runbook-setup--operations)
   - [Prerequisites](#prerequisites)
   - [Installation](#installation)
@@ -27,7 +31,202 @@ Bonus features: Docker (`docker compose`), image uploads (tweets and avatars) an
   - [Known trade-offs and limitations](#known-trade-offs-and-limitations)
 - [AI tools used and how](#ai-tools-used-and-how)
 
+## Quick start
+
+Two copy-pasteable paths from a fresh clone to the running app. Pick one. Every step lists the command, what it does, what you should see, and the time measured for it (see [How long does it take from zero?](#how-long-does-it-take-from-zero) for the machine and the caveats). The [Runbook](#runbook-setup--operations) below is the detailed reference for each step.
+
+Both paths use the same sample user (also listed in [Sample credentials](#sample-credentials)): email `ana@example.com` or username `ana_walker`, password `Password123!`.
+
+### Path A: Docker
+
+Fewest steps. You only need Git and Docker Desktop (Docker with the Compose plugin). No Node or pnpm. Port 8080 on your machine must be free.
+
+1. Clone the repository.
+
+   ```bash
+   git clone https://github.com/Javier-ojeda24/twitter-clone.git
+   cd twitter-clone
+   ```
+
+   - What it does: downloads the code and enters the folder.
+   - You should see: a `twitter-clone` folder containing `docker-compose.yml`.
+   - Measured: 1.4 s.
+
+2. Build and start everything.
+
+   ```bash
+   docker compose up --build
+   ```
+
+   - What it does: builds the backend and frontend images, starts the backend (applies the migrations and the idempotent seed, then the API), then starts nginx with the built frontend once the backend is healthy.
+   - You should see: build output first, then backend log lines, and the command keeps running in the foreground (stop it with Ctrl+C or from another terminal with `docker compose down`).
+   - Measured: 131.8 s for the cold image build (`--no-cache`), then 7.3 s until the backend is healthy, 7.5 s until the page answers and 7.7 s until login and the seeded timeline work. Cold build plus start until content is visible: 139.5 s.
+
+3. Open <http://localhost:8080>.
+
+   - What it does: loads the app through nginx, which proxies `/api/` to the backend.
+   - You should see: the login page.
+
+4. Log in with `ana@example.com` and `Password123!`.
+
+   - You should see: the Home timeline with seeded tweets.
+
+5. Try the app.
+
+   - Follow someone: open the Search page (or a profile at `/u/<username>`), find a user and press Follow. Their tweets then appear in your timeline.
+   - Post a tweet: type in the composer on Home (1 to 280 characters) and press Post. It appears at the top.
+   - See real time: open a second browser window (a private window works) and log in there as `ben@example.com` (same password). In that window follow `ana_walker`. Then post a tweet as `ana` in the first window: in the second window a banner "Show N new tweets" appears at the top of the timeline without reloading; click it to insert the tweets. More in the [Feature tour](#feature-tour).
+
+Operations:
+
+- Port 8080 busy: `docker-compose.yml` publishes `"8080:80"` (host port 8080, container port 80). Change the left number, for example to `"8090:80"`, and open `http://localhost:8090` instead.
+- Stop and keep the data: `docker compose down`.
+- Stop and fully reset (also deletes the database and uploaded images; the next `up` seeds again): `docker compose down -v`.
+- Start again later without rebuilding: `docker compose up`. Measured: 6.9 s from start to content (median of 3 runs), with the seed re-running without duplicating data.
+
+Details, persistence and limits: [Run with Docker](#run-with-docker).
+
+### Path B: local development
+
+Needs Git, Node.js 24.18.0 and pnpm 12.29.0 (see [Prerequisites](#prerequisites)). Run every command from the repository root. The commands work in PowerShell and in bash.
+
+1. Clone the repository.
+
+   ```bash
+   git clone https://github.com/Javier-ojeda24/twitter-clone.git
+   cd twitter-clone
+   ```
+
+   - You should see: a `twitter-clone` folder with `backend` and `frontend`.
+   - Measured: 1.4 s.
+
+2. Install the dependencies.
+
+   ```bash
+   pnpm install
+   ```
+
+   - What it does: installs both workspaces from `pnpm-lock.yaml`.
+   - You should see: pnpm finishes without errors.
+   - Measured: 54.1 s with an empty pnpm store (550 packages downloaded); 93.9 s with the populated default store after deleting `node_modules`.
+
+3. Copy the example environment file.
+
+   ```bash
+   cp backend/.env.example backend/.env
+   ```
+
+   - What it does: creates `backend/.env` from the example provided in the repository (`cp` is an alias of `Copy-Item` in PowerShell). See [Environment variables](#environment-variables).
+   - You should see: no output; `backend/.env` exists.
+   - Measured: not measured separately.
+
+4. Generate the Prisma client.
+
+   ```bash
+   pnpm --filter backend prisma:generate
+   ```
+
+   - What it does: creates the Prisma client in `backend/src/generated`.
+   - You should see: Prisma reports that the client was generated.
+   - Measured: 1.8 s.
+
+5. Create the database.
+
+   ```bash
+   pnpm --filter backend exec prisma migrate deploy
+   ```
+
+   - What it does: creates the SQLite file and applies all migrations.
+   - You should see: Prisma lists the migrations and reports that they were applied.
+   - Measured: 2.2 s.
+
+6. Seed the sample data.
+
+   ```bash
+   pnpm --filter backend seed
+   ```
+
+   - What it does: builds the backend and inserts 14 users, 72 tweets, 69 follows and 206 likes.
+   - You should see: a summary and three sample logins.
+   - Measured: 5.1 s the first run; 4.3 s the second run (0 created, the seed is idempotent).
+
+7. Start the backend (terminal 1).
+
+   ```bash
+   pnpm --filter backend start:dev
+   ```
+
+   - What it does: starts the API on <http://localhost:3000> and watches for changes. Leave it running.
+   - You should see: the Nest startup log; `GET /` answers 200.
+   - Measured: 6.3 s until `GET /` answers 200 (min 6.3 s, median 6.3 s, max 6.4 s over 3 runs).
+
+8. Start the frontend (terminal 2, also at the repository root).
+
+   ```bash
+   pnpm --filter frontend dev
+   ```
+
+   - What it does: starts the Vite dev server on port 5173, which proxies `/api` to the backend.
+   - You should see: Vite prints the local URL.
+   - Measured: the dev server answers in 0.8 s.
+
+9. Open <http://localhost:5173> and log in with `ana@example.com` and `Password123!`.
+
+   - You should see: the Home timeline with seeded tweets. Login plus the timeline through the Vite proxy showed content 6.6 s after the backend process started (6.5 s, 6.6 s, 6.6 s over 3 runs).
+   - Then try the app as in step 5 of [Path A](#path-a-docker).
+
+Details for each step: [Installation](#installation), [Seed data](#seed-data), [Run in development mode](#run-in-development-mode).
+
+### How long does it take from zero?
+
+Measured on commit 4116393; every command exited 0.
+
+**Machine:** Windows 11 Home 10.0.26300; AMD Ryzen 5 4600G, 6 cores / 12 threads; 15.4 GB RAM (Docker Desktop was given 12 CPUs and about 8 GB); Node 24.18.0, pnpm 12.29.0, Docker 29.10.1, Compose v5.8.1. The `nginx:alpine` image was already local; `node:24-bookworm-slim` had to be pulled first (2.6 s; its layers were probably cached).
+
+Each number was measured once, except the dev-mode start and the warm Docker restart, which are the median of 3 runs. Times vary with disk, network and antivirus.
+
+**Local path (Path B)**
+
+| Step | Time |
+| --- | --- |
+| `git clone` from GitHub (`develop`) | 1.4 s |
+| `pnpm install`, empty store (cold, 550 packages downloaded) | 54.1 s |
+| `pnpm install`, populated default store, `node_modules` deleted (warm) | 93.9 s |
+| `prisma:generate` | 1.8 s |
+| `prisma migrate deploy` (all migrations) | 2.2 s |
+| Seed, first run (14 users, 72 tweets, 69 follows, 206 likes) | 5.1 s |
+| Seed, second run (0 created, idempotent) | 4.3 s |
+| Backend answers `GET /` = 200 in dev mode (min 6.3 / median 6.3 / max 6.4) | 6.3 s |
+| Frontend dev server answers | 0.8 s |
+| Login and timeline through the Vite proxy show content, counted from the start of the backend process (6.5 / 6.6 / 6.6) | 6.6 s |
+| **Total, fresh clone to content on screen** (install + generate + migrate + seed + dev start, clone excluded), cold | **69.8 s** |
+| **Total**, same, warm | **109.6 s** |
+
+The warm install (93.9 s) was slower than the cold one (54.1 s). This was not investigated; it is reported as measured and the figure varies with disk and antivirus.
+
+**Docker path (Path A)**
+
+The test remapped the port to 8090 only because 8080 was in use on the test machine; the README keeps 8080.
+
+| Step | Time |
+| --- | --- |
+| Cold image build with `--no-cache` (both images build in parallel) | 131.8 s |
+| `up -d` with the images already built: backend healthy | 7.3 s |
+| `up -d` with the images already built: SPA answers 200 | 7.5 s |
+| `up -d` with the images already built: login and seeded timeline | 7.7 s |
+| **Cold build + start until content is visible** | **139.5 s** |
+| Rebuild with the images removed but the build cache warm | 24.5 s |
+| Stop and start again keeping the volume (median of 3: 6.9 / 6.9 / 7.0) | 6.9 s |
+
+The slowest steps of the cold build were: backend build tools via `apt` 33.5 s, copying into the final stage 18.8 s, image export 40.8 s, backend `pnpm install` 12.3 s and frontend `pnpm install` 9.6 s. On the warm restart the seed re-runs without duplicating data.
+
+**Summary:** the local path takes about 70 s (cold) to 110 s (warm) from a fresh clone to content on screen. Docker takes about 2 min 20 s the very first time (cold build + start) and about 7 s on later starts.
+
+**Not included:** installing Node, pnpm or Docker; pulling the nginx and node base images from scratch; the first Windows Defender scan; a build cache colder than `--no-cache`; Chrome/Playwright and the test suites; typing time.
+
 ## Runbook (Setup & Operations)
+
+New here? Start with the [Quick start](#quick-start); this section is the detailed reference for the same commands.
 
 ### Prerequisites
 
