@@ -16,7 +16,9 @@ for (const old of readdirSync(tmpdir())) {
 }
 const dir = mkdtempSync(join(tmpdir(), 'twitter-clone-e2e-'))
 const databaseUrl = `file:${join(dir, 'e2e.db').replaceAll(sep, '/')}`
-const env = { ...process.env, DATABASE_URL: databaseUrl, PORT: process.env.E2E_BACKEND_PORT ?? '4501' }
+// Uploads live inside the temp dir too: hermetic (never in the repo working tree) and removed with it.
+const uploadDir = join(dir, 'uploads')
+const env = { ...process.env, DATABASE_URL: databaseUrl, UPLOAD_DIR: uploadDir, PORT: process.env.E2E_BACKEND_PORT ?? '4501' }
 delete env.NODE_ENV // the sid cookie must not be Secure over plain http
 
 function run(args) {
