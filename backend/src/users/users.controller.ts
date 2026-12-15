@@ -7,6 +7,7 @@ import {
   Param,
   Patch,
   Put,
+  Query,
   UploadedFile,
   UseGuards,
   UseInterceptors,
@@ -17,6 +18,8 @@ import { OptionalSessionGuard } from '../auth/optional-session.guard.js';
 import { ImageInterceptor } from '../media/image-upload.interceptor.js';
 import type { UploadedImage } from '../media/uploaded-image.js';
 import { SessionGuard } from '../auth/session.guard.js';
+import { TimelineService } from '../timeline/timeline.service.js';
+import type { TimelinePage, TimelineQuery } from '../timeline/timeline.service.js';
 import { UpdateProfileDto } from './dto/update-profile.dto.js';
 import { UploadAvatarDto } from './dto/upload-avatar.dto.js';
 import { UsersService } from './users.service.js';
@@ -24,7 +27,10 @@ import type { PublicProfile } from './users.service.js';
 
 @Controller('users')
 export class UsersController {
-  constructor(private readonly users: UsersService) {}
+  constructor(
+    private readonly users: UsersService,
+    private readonly timeline: TimelineService,
+  ) {}
 
   @Patch('me')
   @UseGuards(SessionGuard)
@@ -50,6 +56,17 @@ export class UsersController {
   @UseGuards(SessionGuard)
   removeAvatar(@CurrentUser() user: PublicUser): Promise<PublicUser> {
     return this.users.removeAvatar(user.id);
+  }
+
+  /** Query values stay a raw record (see TimelineController): strict limit/cursor parsing runs in the service. */
+  @Get(':username/tweets')
+  @UseGuards(SessionGuard)
+  getUserTweets(
+    @CurrentUser() viewer: PublicUser,
+    @Param('username') username: string,
+    @Query() query: Record<string, unknown>,
+  ): Promise<TimelinePage> {
+    return this.timeline.getUserTweets(viewer.id, username, query as TimelineQuery);
   }
 
   /** Public: an invalid or missing session is anonymous (isFollowing false), never a 401. */

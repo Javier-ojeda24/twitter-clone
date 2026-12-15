@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '../generated/prisma/client.js';
 import { encodeCursor, parseCursor, parseLimit } from '../follows/pagination.js';
 import { mediaUrl } from '../media/media-url.js';
@@ -45,7 +45,23 @@ export class TimelineService {
   async getTimeline(viewerId: number, query: TimelineQuery): Promise<TimelinePage> {
     const limit = parseLimit(query.limit);
     const cursor = parseCursor(query.cursor);
-    return this.loadPage(viewerId, limit, cursor, MAX_PAGE_RETRIES);
+    const authors = Prisma.sql`t."authorId" IN (SELECT "followingId" FROM "Follow" WHERE "followerId" = ${viewerId} UNION SELECT ${viewerId})`;
+    return this.loadPage(viewerId, authors, limit, cursor, MAX_PAGE_RETRIES);
+  }
+
+  /** Tweets authored by one user (any logged-in viewer): same item shape, order and pagination as the timeline. */
+  async getUserTweets(viewerId: number, username: string, query: TimelineQuery): Promise<TimelinePage> {
+    const limit = parseLimit(query.limit);
+    const cursor = parseCursor(query.cursor);
+    const author = await this.prisma.user.findUnique({
+      where: { usernameKey: username.toLowerCase() },
+      select: { id: true },
+    });
+    if (!author) {
+      throw new NotFoundException('User not found');
+    }
+    const authors = Prisma.sql`t."authorId" = ${author.id}`;
+    return this.loadPage(viewerId, authors, limit, cursor, MAX_PAGE_RETRIES);
   }
 
   /**
@@ -55,6 +71,7 @@ export class TimelineService {
    */
   private async loadPage(
     viewerId: number,
+    authors: Prisma.Sql,
     limit: number,
     cursor: ReturnType<typeof parseCursor>,
     retries: number,
@@ -72,7 +89,7 @@ export class TimelineService {
       : Prisma.empty;
     const idRows = await this.prisma.$queryRaw<{ id: number | bigint }[]>(Prisma.sql`
       SELECT t."id" AS id FROM "Tweet" t
-      WHERE t."authorId" IN (SELECT "followingId" FROM "Follow" WHERE "followerId" = ${viewerId} UNION SELECT ${viewerId})
+      WHERE ${authors}
       ${after}
       ORDER BY t."createdAt" DESC, t."id" DESC
       LIMIT ${limit + 1}`);
@@ -97,7 +114,7 @@ export class TimelineService {
     // A tweet deleted between the two queries simply drops out of the page.
     const items = pageIds.flatMap((id) => byId.get(id) ?? []);
     if (items.length === 0 && pageIds.length > 0 && retries > 0) {
-      return this.loadPage(viewerId, limit, cursor, retries - 1);
+      return this.loadPage(viewerId, authors, limit, cursor, retries - 1);
     }
 
     const last = items[items.length - 1];
