@@ -71,17 +71,24 @@ export class AuthController {
       throw new HttpException({ message: 'Too many login attempts' }, HttpStatus.TOO_MANY_REQUESTS);
     }
 
+    // Reserve the attempt before the (slow) password check: the check above and this recording run
+    // in the same synchronous step, so a burst of parallel requests cannot exceed the limit.
+    this.limiter.recordFailure(byIdentifier);
+    this.limiter.recordFailure(byAddress);
     let result: Awaited<ReturnType<AuthService['login']>>;
     try {
       result = await this.auth.login(dto);
     } catch (error) {
-      if (error instanceof UnauthorizedException) {
-        this.limiter.recordFailure(byIdentifier);
-        this.limiter.recordFailure(byAddress);
+      if (!(error instanceof UnauthorizedException)) {
+        // Not a credentials failure (for example a database error): it must not count as an attempt.
+        this.limiter.forgive(byIdentifier);
+        this.limiter.forgive(byAddress);
       }
       throw error;
     }
+    // Success: the identifier starts clean and the address does not pay for a valid login.
     this.limiter.reset(byIdentifier);
+    this.limiter.forgive(byAddress);
     const { user, token } = result;
     res.cookie(SESSION_COOKIE, token, { ...cookieOptions(), maxAge: SESSION_TTL_MS });
     return user;

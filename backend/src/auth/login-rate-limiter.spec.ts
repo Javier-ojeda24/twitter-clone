@@ -91,3 +91,22 @@ describe('login rate limit keys', () => {
     expect(addressKey('1.2.3.4')).not.toBe(identifierKey('1.2.3.4', ''));
   });
 });
+
+describe('LoginRateLimiter.forgive', () => {
+  it('takes back one attempt, so the key is under its limit again', () => {
+    const limiter = new LoginRateLimiter();
+    failTimes(limiter, 'k', 5);
+    expect(limiter.retryAfterSeconds('k', 5, T0)).toBeGreaterThan(0);
+    limiter.forgive('k', T0);
+    expect(limiter.retryAfterSeconds('k', 5, T0)).toBe(0);
+  });
+
+  it('is harmless on an unknown key and on an emptied key', () => {
+    const limiter = new LoginRateLimiter();
+    limiter.forgive('missing', T0);
+    failTimes(limiter, 'k', 1);
+    limiter.forgive('k', T0);
+    limiter.forgive('k', T0);
+    expect(limiter.retryAfterSeconds('k', 1, T0)).toBe(0);
+  });
+});

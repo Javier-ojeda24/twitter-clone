@@ -31,6 +31,11 @@ export class LoginRateLimiter {
     return Math.max(1, Math.ceil((unblockAt - now) / 1000));
   }
 
+  /**
+   * Counts one attempt for this key. The controller records the attempt BEFORE it awaits the password
+   * check (the check and the recording happen in the same synchronous step), so parallel requests
+   * cannot all pass the limit before the first failure lands.
+   */
   recordFailure(key: string, now = Date.now()): void {
     const recent = this.recent(key, now);
     recent.push(now);
@@ -39,6 +44,17 @@ export class LoginRateLimiter {
     this.failures.set(key, recent);
     if (this.failures.size > MAX_TRACKED_KEYS) {
       this.evict(now);
+    }
+  }
+
+  /** Takes back the most recent attempt of this key (a login that did not fail on credentials). */
+  forgive(key: string, now = Date.now()): void {
+    const recent = this.recent(key, now);
+    recent.pop();
+    if (recent.length === 0) {
+      this.failures.delete(key);
+    } else {
+      this.failures.set(key, recent);
     }
   }
 

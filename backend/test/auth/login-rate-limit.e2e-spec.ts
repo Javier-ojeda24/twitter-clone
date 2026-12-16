@@ -1,5 +1,6 @@
 import request from 'supertest';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AuthService } from '../../src/auth/auth.service.js';
 import {
   LoginRateLimiter,
   MAX_FAILURES_PER_ADDRESS,
@@ -43,6 +44,7 @@ describe('login rate limiting (e2e)', () => {
     await http().post('/auth/register').send(alice).expect(201);
   });
   afterEach(() => {
+    vi.restoreAllMocks();
     express().set('trust proxy', false);
   });
 
@@ -119,6 +121,27 @@ describe('login rate limiting (e2e)', () => {
     expect((await wrong('alice_01', '10.0.0.1')).status).toBe(429);
     expect((await wrong('alice_01', '10.0.0.2')).status).toBe(401);
     expect((await right('10.0.0.2')).status).toBe(200);
+  });
+
+  it('does not let a concurrent burst exceed 5 attempts per identifier', async () => {
+    const spy = vi.spyOn(t.app.get(AuthService), 'login');
+    const responses = await Promise.all(Array.from({ length: 20 }, () => wrong()));
+    expect(spy.mock.calls.length).toBeLessThanOrEqual(5);
+    expect(responses.filter((r) => r.status === 401).length).toBeLessThanOrEqual(5);
+    expect(responses.filter((r) => r.status === 429).length).toBeGreaterThanOrEqual(15);
+  });
+
+  it('a concurrent burst with the right password still logs in and leaves no stale attempts', async () => {
+    const responses = await Promise.all(Array.from({ length: 4 }, () => right()));
+    expect(responses.map((r) => r.status)).toEqual([200, 200, 200, 200]);
+    // The address counter was not consumed by the successful logins.
+    for (let i = 0; i < 5; i++) expect((await wrong('other-' + i)).status).toBe(401);
+    expect((await wrong('another')).status).toBe(401);
+  });
+
+  it('a request that fails for a reason other than bad credentials does not count as an attempt', async () => {
+    vi.spyOn(t.app.get(AuthService), 'login').mockRejectedValue(new Error('db down'));
+    for (let i = 0; i < 6; i++) expect((await wrong()).status).toBe(500);
   });
 
   it('blocks an address that fails against many identifiers (password spraying)', async () => {
