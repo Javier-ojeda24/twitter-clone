@@ -426,10 +426,10 @@ Models (`backend/prisma/schema.prisma`): `User`, `Session`, `Tweet`, `Follow`, `
 
 ### Authentication
 
-- Custom sessions stored in the database. Login creates a `Session` row and sets an opaque random token in the cookie `sid` (HttpOnly, SameSite=Lax, `Secure` when `NODE_ENV=production`). Only the SHA-256 of the token is stored (`Session.tokenHash`), so a database leak does not expose usable tokens.
+- Custom sessions stored in the database. Login creates a `Session` row and sets an opaque random token in the cookie `sid` (HttpOnly, SameSite=Lax, `Secure` when `COOKIE_SECURE=true`, or by default when `NODE_ENV=production`: see the environment table). Only the SHA-256 of the token is stored (`Session.tokenHash`), so a database leak does not expose usable tokens.
 - Passwords are hashed with argon2 (package `argon2`); the hash is never returned by the API.
 - A session lasts 24 hours. Logout deletes the session row and clears the cookie.
-- Login accepts email or username and answers a generic `401 {"message":"Invalid credentials"}` for any failure, so it does not reveal whether an account exists. Registration does not create a session.
+- Login accepts email or username and answers a generic `401 {"message":"Invalid credentials"}` for any failure, so it does not reveal whether an account exists. After too many failed attempts it answers `429 {"message":"Too many login attempts"}` with a `Retry-After` header, even for the correct password (see [limitations](#known-trade-offs-and-limitations)). Registration does not create a session.
 - Route protection: a guard validates the cookie on every authenticated endpoint; unknown request fields are rejected by a global validation pipe (whitelist, forbid non-whitelisted).
 - No third-party auth service is used.
 
