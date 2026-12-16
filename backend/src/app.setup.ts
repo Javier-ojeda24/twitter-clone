@@ -31,3 +31,14 @@ export function parseTrustProxy(env: Record<string, string | undefined> = proces
   }
   return Number(raw);
 }
+
+/** Applies TRUST_PROXY to the Express app (`trust proxy`); does nothing when it is unset/empty. */
+export function configureTrustProxy(
+  app: { set(name: string, value: unknown): unknown },
+  env: Record<string, string | undefined> = process.env,
+): void {
+  const trustProxy = parseTrustProxy(env);
+  if (trustProxy !== undefined) {
+    app.set('trust proxy', trustProxy);
+  }
+}

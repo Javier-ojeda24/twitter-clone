@@ -82,7 +82,7 @@ Operations:
 - Port 8080 busy: `docker-compose.yml` publishes `"8080:80"` (host port 8080, container port 80). Change the left number, for example to `"8090:80"`, and open `http://localhost:8090` instead.
 - Stop and keep the data: `docker compose down`.
 - Stop and fully reset (also deletes the database and uploaded images; the next `up` seeds again): `docker compose down -v`.
-- Start again later without rebuilding: `docker compose up`. Measured: 6.9 s from start to content (median of 3 runs), the seed is skipped because the database already has data.
+- Start again later without rebuilding: `docker compose up`. Measured: 6.9 s from start to content (median of 3 runs). That figure was measured before the seed became first-start-only (the seed then still re-ran, idempotently, on every start) and has not been remeasured since.
 
 Details, persistence and limits: [Run with Docker](#run-with-docker).
 
@@ -213,12 +213,12 @@ The test remapped the port to 8090 only because 8080 was in use on the test mach
 | Cold image build with `--no-cache` (both images build in parallel) | 131.8 s |
 | `up -d` with the images already built: backend healthy | 7.3 s |
 | `up -d` with the images already built: SPA answers 200 | 7.5 s |
-| `up -d` with the images already built: login and seeded timeline | 7.7 s |
+| `up -d` with the images already built: login and seeded timeline (measured before the seed became first-start-only; not remeasured) | 7.7 s |
 | **Cold build + start until content is visible** | **139.5 s** |
 | Rebuild with the images removed but the build cache warm | 24.5 s |
-| Stop and start again keeping the volume (median of 3: 6.9 / 6.9 / 7.0) | 6.9 s |
+| Stop and start again keeping the volume (median of 3: 6.9 / 6.9 / 7.0; measured before the seed became first-start-only, not remeasured) | 6.9 s |
 
-The slowest steps of the cold build were: backend build tools via `apt` 33.5 s, copying into the final stage 18.8 s, image export 40.8 s, backend `pnpm install` 12.3 s and frontend `pnpm install` 9.6 s. On the warm restart the seed is skipped (the database already has users).
+The slowest steps of the cold build were: backend build tools via `apt` 33.5 s, copying into the final stage 18.8 s, image export 40.8 s, backend `pnpm install` 12.3 s and frontend `pnpm install` 9.6 s. The warm-restart figures were measured before the seed became first-start-only, when the seed still re-ran (idempotently) on every start; they were not remeasured afterwards.
 
 **Summary:** the local path takes about 70 s (cold) to 110 s (warm) from a fresh clone to content on screen. Docker takes about 2 min 20 s the very first time (cold build + start) and about 7 s on later starts.
 
@@ -337,7 +337,7 @@ Notes:
 | `WS_ALLOWED_ORIGINS` | backend | Comma-separated browser origins allowed to open the real-time WebSocket (`/ws` on the backend, exposed as `/api/ws` by nginx and the Vite dev server), for example `https://app.example.com`. When unset, the `Origin` header must match the request host (`X-Forwarded-Host`, then `Host`). Connections without an `Origin` header (non-browser clients) are accepted. The session cookie is always required. | No | `http://localhost:5173` |
 | `NODE_ENV` | backend, seed | `production` makes the `sid` cookie `Secure` by default (see `COOKIE_SECURE`) and makes the seed refuse to run. Leave it unset for local HTTP and for the Docker demo. | No | unset |
 | `COOKIE_SECURE` | backend | `true` or `false` decides explicitly whether the `sid` cookie carries `Secure` (HTTPS only), whatever `NODE_ENV` says. Unset, empty or any other value: Secure only when `NODE_ENV=production`. Docker sets `false` so login works over plain HTTP; set `true` when the app is served over HTTPS. | No | `true` |
-| `TRUST_PROXY` | backend | Number of reverse-proxy hops to trust (positive integer) so `req.ip`, and therefore the login rate limiter, uses the real client address. An invalid value stops the backend at startup. Docker sets `1` (nginx). Never set it when the backend port is reachable directly: clients could forge `X-Forwarded-For` and dodge the limiter. | No | `1` (unset: proxy not trusted) |
+| `TRUST_PROXY` | backend | Number of reverse-proxy hops to trust (positive integer) so `req.ip`, and therefore the login rate limiter, uses the real client address. An invalid value stops the backend at startup. It must equal the number of proxies between the client and the backend: `1` for nginx alone (what Docker sets), `2` with a TLS/HTTPS proxy in front of nginx. A wrong value makes all users share one address, so the per-address limit of 50 failures blocks logins for everyone for 15 minutes; with Docker Desktop on Windows/macOS clients may also reach nginx through a single gateway address, so the counters may be shared there too. Never set it when the backend port is reachable directly: clients could forge `X-Forwarded-For` and dodge the limiter. | No | `1` (unset: proxy not trusted) |
 | `BACKEND_URL` | frontend dev server (Vite) and Playwright | Backend target of the `/api` and `/media` dev proxy. | No (default `http://localhost:3000`) | `http://localhost:3000` |
 | `SEED_ON_START` | Docker backend container only | `true` seeds the sample data only when the database has no users (first start of a fresh volume); later starts leave the data alone. `false` never seeds. Set in `docker-compose.yml` (default `true`). | No | `true` |
 
@@ -459,7 +459,7 @@ Each item is stated once, with its consequence.
 **Authentication and sessions**
 
 - Login is rate limited in memory: after 5 failed attempts for the same client address and identifier (case-insensitive, trimmed), or 50 failed attempts from one address in total, further attempts get `429 {"message":"Too many login attempts"}` with a `Retry-After` header until the 15-minute window slides past. Each attempt is counted before the password is checked, so a burst of parallel requests cannot exceed the limit. A successful login clears the counter of that identifier, and a request that fails for a reason other than bad credentials (for example a database error) is not counted. The counters live in the backend process: they reset on restart and are not shared between replicas, and a blocked identifier can be locked out by anyone who shares the client address.
-- The client address comes from Express `trust proxy`, which is off unless `TRUST_PROXY` is set (Docker sets `1`). With it off, behind a reverse proxy every client shares the proxy address, so they share one set of counters.
+- The client address comes from Express `trust proxy`, which is off unless `TRUST_PROXY` is set (Docker sets `1`, correct for nginx alone; a TLS/HTTPS proxy in front of nginx needs `2`). With it off or set to the wrong number of proxies, every client shares one proxy address and so one set of counters: the limit of 50 failures then blocks logins for everyone for 15 minutes. With Docker Desktop on Windows/macOS clients may also reach nginx through a single gateway address, so the counters may be shared on that setup too.
 - Expired sessions are deleted only when they are presented: rows of sessions that are never used again stay in the table.
 - Logout closes only the current session: other sessions of the same user (other browsers) stay valid until they expire.
 - A logout that races a WebSocket handshake can leave that one socket open until the session's expiry time.
