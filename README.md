@@ -58,7 +58,7 @@ Fewest steps. You only need Git and Docker Desktop (Docker with the Compose plug
    docker compose up --build
    ```
 
-   - What it does: builds the backend and frontend images, starts the backend (applies the migrations and the idempotent seed, then the API), then starts nginx with the built frontend once the backend is healthy.
+   - What it does: builds the backend and frontend images, starts the backend (applies the migrations and the seed (only into an empty database), then the API), then starts nginx with the built frontend once the backend is healthy.
    - You should see: build output first, then backend log lines, and the command keeps running in the foreground (stop it with Ctrl+C or from another terminal with `docker compose down`).
    - Measured: 131.8 s for the cold image build (`--no-cache`), then 7.3 s until the backend is healthy, 7.5 s until the page answers and 7.7 s until login and the seeded timeline work. Cold build plus start until content is visible: 139.5 s.
 
@@ -82,7 +82,7 @@ Operations:
 - Port 8080 busy: `docker-compose.yml` publishes `"8080:80"` (host port 8080, container port 80). Change the left number, for example to `"8090:80"`, and open `http://localhost:8090` instead.
 - Stop and keep the data: `docker compose down`.
 - Stop and fully reset (also deletes the database and uploaded images; the next `up` seeds again): `docker compose down -v`.
-- Start again later without rebuilding: `docker compose up`. Measured: 6.9 s from start to content (median of 3 runs), with the seed re-running without duplicating data.
+- Start again later without rebuilding: `docker compose up`. Measured: 6.9 s from start to content (median of 3 runs), the seed is skipped because the database already has data.
 
 Details, persistence and limits: [Run with Docker](#run-with-docker).
 
@@ -218,7 +218,7 @@ The test remapped the port to 8090 only because 8080 was in use on the test mach
 | Rebuild with the images removed but the build cache warm | 24.5 s |
 | Stop and start again keeping the volume (median of 3: 6.9 / 6.9 / 7.0) | 6.9 s |
 
-The slowest steps of the cold build were: backend build tools via `apt` 33.5 s, copying into the final stage 18.8 s, image export 40.8 s, backend `pnpm install` 12.3 s and frontend `pnpm install` 9.6 s. On the warm restart the seed re-runs without duplicating data.
+The slowest steps of the cold build were: backend build tools via `apt` 33.5 s, copying into the final stage 18.8 s, image export 40.8 s, backend `pnpm install` 12.3 s and frontend `pnpm install` 9.6 s. On the warm restart the seed is skipped (the database already has users).
 
 **Summary:** the local path takes about 70 s (cold) to 110 s (warm) from a fresh clone to content on screen. Docker takes about 2 min 20 s the very first time (cold build + start) and about 7 s on later starts.
 
@@ -335,9 +335,11 @@ Notes:
 | `PORT` | backend | HTTP port the API listens on. | No (default `3000`) | `3000` |
 | `UPLOAD_DIR` | backend | Directory where uploaded images are stored. | No (default `./uploads`, relative to the backend working directory; git-ignored) | `./uploads` (Docker: `/data/uploads`) |
 | `WS_ALLOWED_ORIGINS` | backend | Comma-separated browser origins allowed to open the real-time WebSocket (`/ws` on the backend, exposed as `/api/ws` by nginx and the Vite dev server), for example `https://app.example.com`. When unset, the `Origin` header must match the request host (`X-Forwarded-Host`, then `Host`). Connections without an `Origin` header (non-browser clients) are accepted. The session cookie is always required. | No | `http://localhost:5173` |
-| `NODE_ENV` | backend, seed | `production` makes the `sid` cookie `Secure` (HTTPS only) and makes the seed refuse to run. Leave it unset for local HTTP and for the Docker demo. | No | unset |
+| `NODE_ENV` | backend, seed | `production` makes the `sid` cookie `Secure` by default (see `COOKIE_SECURE`) and makes the seed refuse to run. Leave it unset for local HTTP and for the Docker demo. | No | unset |
+| `COOKIE_SECURE` | backend | `true` or `false` decides explicitly whether the `sid` cookie carries `Secure` (HTTPS only), whatever `NODE_ENV` says. Unset, empty or any other value: Secure only when `NODE_ENV=production`. Docker sets `false` so login works over plain HTTP; set `true` when the app is served over HTTPS. | No | `true` |
+| `TRUST_PROXY` | backend | Number of reverse-proxy hops to trust (positive integer) so `req.ip`, and therefore the login rate limiter, uses the real client address. An invalid value stops the backend at startup. Docker sets `1` (nginx). Never set it when the backend port is reachable directly: clients could forge `X-Forwarded-For` and dodge the limiter. | No | `1` (unset: proxy not trusted) |
 | `BACKEND_URL` | frontend dev server (Vite) and Playwright | Backend target of the `/api` and `/media` dev proxy. | No (default `http://localhost:3000`) | `http://localhost:3000` |
-| `SEED_ON_START` | Docker backend container only | `true` runs the idempotent seed at every container start; `false` skips it. Set in `docker-compose.yml` (default `true`). | No | `true` |
+| `SEED_ON_START` | Docker backend container only | `true` seeds the sample data only when the database has no users (first start of a fresh volume); later starts leave the data alone. `false` never seeds. Set in `docker-compose.yml` (default `true`). | No | `true` |
 
 The table covers the variables the application reads at runtime. Two more are read only by the Playwright test tooling and are never needed to run the app: `CI` (`frontend/playwright.config.ts`: when set, 2 parallel workers instead of 4 and `test.only` is forbidden) and `E2E_BACKEND_PORT` (`frontend/e2e/start-backend.mjs`: port of the throwaway backend the e2e suite starts, default `4501`).
 
@@ -364,10 +366,10 @@ docker compose up --build
 Open <http://localhost:8080> and log in with the [sample credentials](#sample-credentials). No manual step is needed.
 
 - Two services: `backend` (NestJS) and `frontend` (nginx serving the built SPA). nginx proxies `/api/` (prefix stripped, WebSocket at `/api/ws` included) and `/media/` to the backend, so the cookie stays first-party. The frontend starts after the backend healthcheck passes.
-- On every start the backend container runs `prisma migrate deploy`, then the idempotent seed when `SEED_ON_START=true` (the default), then the API.
+- On every start the backend container runs `prisma migrate deploy`, then the seed when `SEED_ON_START=true` (the default) and the database has no users yet, then the API.
 - Persistence: the SQLite file (`/data/app.db`) and uploaded images (`/data/uploads`) live in the named volume `db-data`, so data survives `docker compose down` and restarts.
 - Upload limit: images are limited to 5 MB. nginx allows request bodies up to 6 MB on `/api/` (multipart overhead) and answers a larger body with `{"message":"Image too large"}`.
-- Settings (`PORT`, `DATABASE_URL`, `UPLOAD_DIR`, `SEED_ON_START`) are inline in `docker-compose.yml`; there is no `env_file`.
+- Settings (`PORT`, `DATABASE_URL`, `UPLOAD_DIR`, `SEED_ON_START`, `COOKIE_SECURE`, `TRUST_PROXY`) are inline in `docker-compose.yml`; there is no `env_file`.
 
 Useful commands:
 
@@ -456,8 +458,8 @@ Each item is stated once, with its consequence.
 
 **Authentication and sessions**
 
-- Login has no rate limiting or lockout: passwords can be guessed at the speed argon2 allows.
-- The backend does not set Express `trust proxy`: behind a reverse proxy it sees the proxy's address, not the client's, and any future IP-based feature (such as rate limiting) would need it configured.
+- Login is rate limited in memory: after 5 failed attempts for the same client address and identifier (case-insensitive, trimmed), or 50 failed attempts from one address in total, further attempts get `429 {"message":"Too many login attempts"}` with a `Retry-After` header until the 15-minute window slides past. A successful login clears the counter of that identifier. The counters live in the backend process: they reset on restart and are not shared between replicas, and a blocked identifier can be locked out by anyone who shares the client address.
+- The client address comes from Express `trust proxy`, which is off unless `TRUST_PROXY` is set (Docker sets `1`). With it off, behind a reverse proxy every client shares the proxy address, so they share one set of counters.
 - Expired sessions are deleted only when they are presented: rows of sessions that are never used again stay in the table.
 - Logout closes only the current session: other sessions of the same user (other browsers) stay valid until they expire.
 - A logout that races a WebSocket handshake can leave that one socket open until the session's expiry time.
@@ -467,8 +469,8 @@ Each item is stated once, with its consequence.
 **Seed and Docker demo**
 
 - The seed refuses to run only when `NODE_ENV` is `production` (compared case-insensitively and trimmed). With `NODE_ENV` unset or any other value it runs, and it inserts 14 accounts with the public password `Password123!` into whatever `DATABASE_URL` points to. Do not run it against a real database.
-- `docker compose` seeds those public sample credentials on every start (`SEED_ON_START=true`) and publishes port 8080 on all host interfaces. It is meant for a local demo; to harden it set `SEED_ON_START` to `"false"` and bind the port to loopback (`"127.0.0.1:8080:80"`).
-- The Docker setup does not set `NODE_ENV=production` (the seed would refuse to run), so the session cookie is not `Secure`. That is what lets login work over plain HTTP; it should not be used over a network without HTTPS.
+- `docker compose` seeds those public sample credentials on the first start (empty database) and publishes port 8080 on all host interfaces. It is meant for a local demo; to harden it set `SEED_ON_START` to `"false"`, `COOKIE_SECURE` to `"true"` behind HTTPS, and bind the port to loopback (`"127.0.0.1:8080:80"`).
+- The Docker setup does not set `NODE_ENV=production` (the seed would refuse to run), so the session cookie flag comes from `COOKIE_SECURE`, which compose sets to `"false"`: login works over plain HTTP and the cookie is not `Secure`. Set it to `"true"` before serving the app over HTTPS or over a network.
 - The backend healthcheck only proves the API process answers `GET /`; it does not touch the database.
 - The container exits with code 143 on SIGTERM although every WebSocket closes with 1001 and the stop is graceful (about 0.4 s). Nest re-raises the original signal after its shutdown handlers.
 - A non-empty root-owned volume would make writes fail (not verified).

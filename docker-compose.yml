@@ -11,12 +11,18 @@
 #   PORT           backend listen port (default 3000; nginx proxies to backend:3000)
 #   DATABASE_URL   SQLite file; file:/data/app.db lives on the named volume `db-data`
 #   UPLOAD_DIR     where uploaded images are stored; /data/uploads is on the same `db-data` volume
-#   SEED_ON_START  "true" runs the idempotent seed at each start (set "false" to skip)
-# SECURITY: the seed creates 14 accounts with the public sample password on every start
-# and port 8080 is published on all host interfaces. Fine for a local demo; for anything
-# else set SEED_ON_START="false" and bind the port to loopback ("127.0.0.1:8080:80").
-# Trade-off: NODE_ENV is NOT set to production because the seed refuses to run then;
-# the session cookie is therefore not `Secure`, which lets login work over plain http.
+#   SEED_ON_START  "true" seeds the sample data only into an EMPTY database (first start of a fresh
+#                  volume); later starts leave existing data untouched. "false" never seeds.
+#   COOKIE_SECURE  "false" keeps the session cookie usable over plain http (local demo); set "true"
+#                  when the app is served over HTTPS.
+#   TRUST_PROXY    1 = trust the one proxy in front of the backend (nginx), so the login rate limiter
+#                  sees the real client address. Never set it if the backend port is reachable directly.
+# SECURITY: the first start creates 14 accounts with the public sample password and port 8080 is
+# published on all host interfaces. Fine for a local demo; for anything else set
+# SEED_ON_START="false", COOKIE_SECURE="true" behind HTTPS, and bind the port to loopback
+# ("127.0.0.1:8080:80").
+# Trade-off: NODE_ENV is NOT set to production because the seed refuses to run then, so the cookie
+# flag is controlled explicitly by COOKIE_SECURE instead.
 services:
   backend:
     build:
@@ -27,6 +33,8 @@ services:
       DATABASE_URL: file:/data/app.db
       UPLOAD_DIR: /data/uploads
       SEED_ON_START: "true"
+      COOKIE_SECURE: "false"
+      TRUST_PROXY: "1"
     volumes:
       - db-data:/data
     # init: a tiny init is PID 1 so SIGTERM from `docker stop` reaches node (a bare PID 1
