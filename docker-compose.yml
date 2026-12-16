@@ -15,8 +15,13 @@
 #                  volume); later starts leave existing data untouched. "false" never seeds.
 #   COOKIE_SECURE  "false" keeps the session cookie usable over plain http (local demo); set "true"
 #                  when the app is served over HTTPS.
-#   TRUST_PROXY    1 = trust the one proxy in front of the backend (nginx), so the login rate limiter
-#                  sees the real client address. Never set it if the backend port is reachable directly.
+#   TRUST_PROXY    number of proxies between the client and the backend, so the login rate limiter sees
+#                  the real client address: 1 = nginx alone (this file); 2 = a TLS/HTTPS proxy in
+#                  front of nginx. A wrong value makes all users share one address, and the
+#                  per-address limit of 50 failed logins then blocks logins for everyone for 15
+#                  minutes. With Docker Desktop (Windows/macOS) clients may reach nginx through a
+#                  single gateway address, so the counters may be shared there too. Never set it if
+#                  the backend port is reachable directly.
 # SECURITY: the first start creates 14 accounts with the public sample password and port 8080 is
 # published on all host interfaces. Fine for a local demo; for anything else set
 # SEED_ON_START="false", COOKIE_SECURE="true" behind HTTPS, and bind the port to loopback
