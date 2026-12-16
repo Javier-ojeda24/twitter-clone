@@ -113,3 +113,46 @@ describe('runSeedCli', () => {
     expect(deps.close).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('runSeedCli with SEED_IF_EMPTY', () => {
+  const makeDeps = (hasUsers: boolean) => ({
+    loadEnv: vi.fn(),
+    createContext: vi.fn(() => ({
+      prisma: {} as never,
+      passwords: { hash: async () => 'h' },
+      close: vi.fn(async () => {}),
+    })),
+    seed: vi.fn(async () => summary),
+    hasUsers: vi.fn(async () => hasUsers),
+    log: vi.fn(),
+    error: vi.fn(),
+  });
+  const env = { DATABASE_URL: 'file:x.db', SEED_IF_EMPTY: 'true' };
+
+  it('seeds an empty database', async () => {
+    const deps = makeDeps(false);
+    expect(await runSeedCli(env, deps)).toBe(0);
+    expect(deps.seed).toHaveBeenCalledTimes(1);
+    expect(deps.log).toHaveBeenCalledWith(expect.stringContaining('Seed finished.'));
+  });
+
+  it('leaves a database that already has users untouched, exit code 0', async () => {
+    const deps = makeDeps(true);
+    expect(await runSeedCli(env, deps)).toBe(0);
+    expect(deps.seed).not.toHaveBeenCalled();
+    expect(deps.log).toHaveBeenCalledWith(expect.stringContaining('Seed skipped'));
+  });
+
+  it('does not even look at the data without SEED_IF_EMPTY (previous behavior: always seed)', async () => {
+    const deps = makeDeps(true);
+    expect(await runSeedCli({ DATABASE_URL: 'file:x.db' }, deps)).toBe(0);
+    expect(deps.hasUsers).not.toHaveBeenCalled();
+    expect(deps.seed).toHaveBeenCalledTimes(1);
+  });
+
+  it('still refuses NODE_ENV=production before touching the database', async () => {
+    const deps = makeDeps(false);
+    expect(await runSeedCli({ ...env, NODE_ENV: 'production' }, deps)).toBe(1);
+    expect(deps.createContext).not.toHaveBeenCalled();
+  });
+});
