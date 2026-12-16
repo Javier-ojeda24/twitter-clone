@@ -15,3 +15,19 @@ export function setupApp(app: INestApplication): void {
   // Plain WebSocket (ws) for the real-time gateway on /ws.
   app.useWebSocketAdapter(new WsAdapter(app));
 }
+
+/**
+ * Number of reverse-proxy hops to trust for `req.ip` (TRUST_PROXY, a positive integer), or undefined
+ * when unset/empty. Trusting a proxy that is not there lets clients forge X-Forwarded-For, so an
+ * invalid value fails at startup instead of being ignored.
+ */
+export function parseTrustProxy(env: Record<string, string | undefined> = process.env): number | undefined {
+  const raw = env.TRUST_PROXY?.trim();
+  if (!raw) {
+    return undefined;
+  }
+  if (!/^[1-9]\d*$/.test(raw)) {
+    throw new Error(`TRUST_PROXY must be a positive integer (number of proxy hops), got "${raw}".`);
+  }
+  return Number(raw);
+}

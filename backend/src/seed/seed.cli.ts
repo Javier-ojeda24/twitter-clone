@@ -17,6 +17,8 @@ export interface SeedCliDeps {
   loadEnv: () => void;
   createContext: () => SeedContext;
   seed: (prisma: PrismaService, passwords: Pick<PasswordService, 'hash'>) => Promise<SeedSummary>;
+  /** True when the database already has at least one user (any user, not only sample ones). */
+  hasUsers: (prisma: PrismaService) => Promise<boolean>;
   log: (message: string) => void;
   error: (message: string) => void;
 }
@@ -55,11 +57,16 @@ const defaultDeps: SeedCliDeps = {
     return { prisma, passwords: new PasswordService(), close: () => prisma.$disconnect() };
   },
   seed: (prisma, passwords) => runSeed(prisma, passwords),
+  hasUsers: async (prisma) => (await prisma.user.count()) > 0,
   log: (message) => console.log(message),
   error: (message) => console.error(message),
 };
 
-/** Runs the seed and returns the process exit code (0 ok, 1 refused or failed). */
+/**
+ * Runs the seed and returns the process exit code (0 ok, 1 refused or failed).
+ * With SEED_IF_EMPTY=true it seeds only a database without users (first start of the Docker demo)
+ * and leaves a database that already has data untouched.
+ */
 export async function runSeedCli(env: Env = process.env, deps: Partial<SeedCliDeps> = {}): Promise<number> {
   const d = { ...defaultDeps, ...deps };
   try {
@@ -76,6 +83,10 @@ export async function runSeedCli(env: Env = process.env, deps: Partial<SeedCliDe
   let context: SeedContext | undefined;
   try {
     context = d.createContext();
+    if (env.SEED_IF_EMPTY?.trim().toLowerCase() === 'true' && (await d.hasUsers(context.prisma))) {
+      d.log('Seed skipped: the database already has users (SEED_IF_EMPTY=true).');
+      return 0;
+    }
     const summary = await d.seed(context.prisma, context.passwords);
     d.log(formatSummary(summary, buildSeedPlan(new Date()).users.slice(0, SAMPLE_LOGINS)));
     return 0;
