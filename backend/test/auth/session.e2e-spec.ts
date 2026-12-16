@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { LoginRateLimiter } from '../../src/auth/login-rate-limiter.js';
 import { createTestApp, TestApp } from '../helpers/test-app.js';
 
 const alice = {
@@ -27,6 +28,7 @@ describe('auth session endpoints (e2e)', () => {
   const login = (body: unknown) => http().post('/auth/login').send(body as object);
   const loginAlice = () => login({ identifier: 'alice_01', password: alice.password });
   const originalEnv = process.env.NODE_ENV;
+  const originalCookieSecure = process.env.COOKIE_SECURE;
 
   beforeAll(async () => {
     t = await createTestApp();
@@ -35,12 +37,15 @@ describe('auth session endpoints (e2e)', () => {
     await t.close();
   });
   beforeEach(async () => {
+    t.app.get(LoginRateLimiter).clear();
     await t.prisma.session.deleteMany();
     await t.prisma.user.deleteMany();
     await http().post('/auth/register').send(alice).expect(201);
   });
   afterEach(() => {
     process.env.NODE_ENV = originalEnv;
+    if (originalCookieSecure === undefined) delete process.env.COOKIE_SECURE;
+    else process.env.COOKIE_SECURE = originalCookieSecure;
   });
 
   describe('POST /auth/login', () => {
@@ -103,6 +108,14 @@ describe('auth session endpoints (e2e)', () => {
       const res = await loginAlice();
       expect(sidOf(res).header).toContain('Secure');
       expect(sidOf(res).header).toContain('HttpOnly');
+    });
+
+    it('COOKIE_SECURE=true adds Secure without NODE_ENV=production, and false removes it in production', async () => {
+      process.env.COOKIE_SECURE = 'true';
+      expect(sidOf(await loginAlice()).header).toContain('Secure');
+      process.env.NODE_ENV = 'production';
+      process.env.COOKIE_SECURE = 'false';
+      expect(sidOf(await loginAlice()).header).not.toContain('Secure');
     });
 
     it('401 wrong password / unknown user: identical bodies, no cookie, no session', async () => {

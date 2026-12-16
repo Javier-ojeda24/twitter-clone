@@ -3,34 +3,47 @@ import {
   Controller,
   Get,
   HttpCode,
+  HttpException,
   HttpStatus,
   Post,
   Req,
   Res,
+  UnauthorizedException,
   UseGuards,
 } from '@nestjs/common';
-import type { CookieOptions, Response } from 'express';
+import type { CookieOptions, Request, Response } from 'express';
 import { AuthService, SESSION_TTL_MS } from './auth.service.js';
+import { isCookieSecure } from './cookie-secure.js';
 import type { PublicUser } from './auth.service.js';
 import { CurrentUser } from './current-user.decorator.js';
 import { LoginDto } from './dto/login.dto.js';
 import { RegisterDto } from './dto/register.dto.js';
+import {
+  LoginRateLimiter,
+  MAX_FAILURES_PER_ADDRESS,
+  MAX_FAILURES_PER_IDENTIFIER,
+  addressKey,
+  identifierKey,
+} from './login-rate-limiter.js';
 import { SESSION_COOKIE, SessionGuard } from './session.guard.js';
 import type { AuthenticatedRequest } from './session.guard.js';
 
-/** Read per request so the Secure flag follows NODE_ENV at runtime. */
+/** Read per request so the Secure flag follows COOKIE_SECURE / NODE_ENV at runtime. */
 function cookieOptions(): CookieOptions {
   return {
     httpOnly: true,
     sameSite: 'lax',
-    secure: process.env.NODE_ENV === 'production',
+    secure: isCookieSecure(),
     path: '/',
   };
 }
 
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly auth: AuthService) {}
+  constructor(
+    private readonly auth: AuthService,
+    private readonly limiter: LoginRateLimiter,
+  ) {}
 
   @Post('register')
   @HttpCode(HttpStatus.CREATED)
@@ -42,9 +55,34 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   async login(
     @Body() dto: LoginDto,
+    @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<PublicUser> {
-    const { user, token } = await this.auth.login(dto);
+    const address = req.ip ?? 'unknown';
+    const byIdentifier = identifierKey(address, dto.identifier);
+    const byAddress = addressKey(address);
+    // Checked before any password hashing, so a blocked client costs almost nothing.
+    const retryAfter = Math.max(
+      this.limiter.retryAfterSeconds(byIdentifier, MAX_FAILURES_PER_IDENTIFIER),
+      this.limiter.retryAfterSeconds(byAddress, MAX_FAILURES_PER_ADDRESS),
+    );
+    if (retryAfter > 0) {
+      res.setHeader('Retry-After', String(retryAfter));
+      throw new HttpException({ message: 'Too many login attempts' }, HttpStatus.TOO_MANY_REQUESTS);
+    }
+
+    let result: Awaited<ReturnType<AuthService['login']>>;
+    try {
+      result = await this.auth.login(dto);
+    } catch (error) {
+      if (error instanceof UnauthorizedException) {
+        this.limiter.recordFailure(byIdentifier);
+        this.limiter.recordFailure(byAddress);
+      }
+      throw error;
+    }
+    this.limiter.reset(byIdentifier);
+    const { user, token } = result;
     res.cookie(SESSION_COOKIE, token, { ...cookieOptions(), maxAge: SESSION_TTL_MS });
     return user;
   }
